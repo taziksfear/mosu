@@ -1763,7 +1763,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "MosuPp"
         /// </summary>
-        public static LocalisableString RelaxPpSystemMosuPp => new TranslatableString(getKey(@"relax_pp_system_mosu_pp"), @"MosuPp");
+        public static LocalisableString RelaxPpSystemMosuPp => new TranslatableString(getKey(@"relax_pp_system_mosu_pp"), @"MosuPp 2.1.0 beta");
 
         /// <summary>
         /// "Dynamic drift"

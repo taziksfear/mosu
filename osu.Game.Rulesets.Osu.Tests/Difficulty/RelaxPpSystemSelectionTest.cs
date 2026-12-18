@@ -177,6 +177,65 @@ namespace osu.Game.Rulesets.Osu.Tests.Difficulty
             Assert.That(actual, Is.EqualTo(expected).Within(0.0001));
         }
 
+        [TestCase("801165", false)]
+        [TestCase("801165", true)]
+        [TestCase("1124896", false)]
+        [TestCase("1124896", true)]
+        [TestCase("2496318", false)]
+        [TestCase("2496318", true)]
+        public void MosuPpMapMultipliersDoNotRewardMisses(string beatmapName, bool doubleTime)
+        {
+            RelaxPpSystemSelection.Current = ForkRelaxPpSystem.MosuPp;
+            IWorkingBeatmap working = GetBeatmap(beatmapName);
+            Mod[] mods = doubleTime
+                ? new Mod[] { new OsuModMosuRelax(), new OsuModDoubleTime() }
+                : new Mod[] { new OsuModMosuRelax() };
+            var difficulty = (OsuDifficultyAttributes)new OsuDifficultyCalculator(new OsuRuleset().RulesetInfo, working).Calculate(mods);
+            ScoreInfo perfect = createPerfectScore(working, difficulty, mods);
+            var ss = osu.Game.Rulesets.Osu.Difficulty.Relax.MosuPpRelax.MosuPpRelaxCalculator.CalculatePerformance(perfect);
+
+            ScoreInfo imperfect = createPerfectScore(working, difficulty, mods);
+            int totalHits = imperfect.Statistics[HitResult.Great];
+            imperfect.Statistics[HitResult.Great] -= 45;
+            imperfect.Statistics[HitResult.Ok] = 30;
+            imperfect.Statistics[HitResult.Miss] = 15;
+            imperfect.MaxCombo = Math.Max(1, difficulty.MaxCombo / 2);
+            imperfect.Accuracy = 1 - (30 * 200 + 15 * 300) / (300.0 * totalHits);
+            var actual = osu.Game.Rulesets.Osu.Difficulty.Relax.MosuPpRelax.MosuPpRelaxCalculator.CalculatePerformance(imperfect);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(ss.Total, Is.GreaterThan(0));
+                Assert.That(double.IsFinite(actual.Total), Is.True);
+                Assert.That(actual.Total, Is.InRange(0, ss.Total));
+                Assert.That(actual.MosuPpRespectPointsMultiplier, Is.EqualTo(ss.MosuPpRespectPointsMultiplier));
+                Assert.That(actual.MosuPpControlMultiplier, Is.EqualTo(ss.MosuPpControlMultiplier));
+                Assert.That(actual.MosuPpArlesMultiplier, Is.EqualTo(ss.MosuPpArlesMultiplier));
+                Assert.That(actual.MosuPpArlesMultiplier, Is.InRange(1, 1.3));
+            });
+        }
+
+        [Test]
+        public void PhysicalSnapshotAcceptsLegacyMapWithoutChangingPlayableObjects()
+        {
+            var ruleset = new OsuRuleset();
+            var working = GetBeatmap("801165");
+            var dt = new OsuModDoubleTime();
+            dt.LockDifficultyAdjust.Value = true;
+            Mod[] mods = { dt, new OsuModRelax() };
+            var playable = working.GetPlayableBeatmap(ruleset.RulesetInfo, mods);
+            double firstTime = playable.HitObjects[0].StartTime;
+            var physical = osu.Game.Rulesets.Osu.Difficulty.Relax.MosuPpRelax.RxPhysicalPlay.Create(playable, mods);
+            Assert.Multiple(() =>
+            {
+                Assert.That(physical.HitObjects.Count, Is.EqualTo(playable.HitObjects.Count));
+                Assert.That(physical.HitObjects[0].StartTime, Is.EqualTo(firstTime / 1.5).Within(1e-8));
+                Assert.That(playable.HitObjects[0].StartTime, Is.EqualTo(firstTime));
+                Assert.That(physical.ControlPointInfo.GetType(), Is.EqualTo(playable.ControlPointInfo.GetType()));
+                Assert.That(physical.Difficulty.ApproachRate, Is.EqualTo(playable.Difficulty.ApproachRate));
+            });
+        }
+
         private (OsuDifficultyAttributes Difficulty, OsuPerformanceAttributes Performance) calculateRelax(string beatmapName)
             => calculateRelax(beatmapName, Array.Empty<Mod>());
 

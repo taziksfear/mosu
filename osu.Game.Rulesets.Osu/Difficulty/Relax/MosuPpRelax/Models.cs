@@ -87,6 +87,8 @@ public sealed class RxScoreState
     public uint Count100 { get; set; }
     public uint Count50 { get; set; }
     public uint Misses { get; set; }
+    /// <summary>Optional lab evidence. Does not change the actual judgement counts or accuracy.</summary>
+    public double? MissLoad { get; set; }
     public uint? MaxCombo { get; set; }
     public uint? PassedObjects { get; set; }
 }
@@ -107,6 +109,7 @@ public sealed class RxCalculationRequest
 
     // Explicit rate wins. Otherwise DT/NC=1.5, HT=0.75, else 1.0.
     public double? ClockRate { get; init; }
+    public bool UseHitAreaDistances { get; init; }
 }
 
 public sealed class RxDifficultyAttributes
@@ -147,6 +150,13 @@ public sealed class RxDifficultyAttributes
     // of the played sections (≈ 1 for evenly hard maps, 3+ when one short part carries the whole map).
     public double AimPeakRatio { get; set; } = 1;
     public double SpeedPeakRatio { get; set; } = 1;
+
+    // MosuPp "Section Types (RX)": the 400 ms (× rate) section peaks used for the PP difficulty (StrainPeaksForPp), in map order.
+    // Section k covers map time (FirstSectionEnd + (k − 1) · SectionLength, FirstSectionEnd + k · SectionLength].
+    public float[] AimSectionPeaks { get; set; } = Array.Empty<float>();
+    public float[] SpeedSectionPeaks { get; set; } = Array.Empty<float>();
+    public double FirstSectionEnd { get; set; }
+    public double SectionLength { get; set; }
 }
 
 public sealed class RxNativePerformanceResult
