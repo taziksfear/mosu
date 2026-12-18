@@ -31,6 +31,10 @@ namespace osu.Desktop
         private const string legacy_game_name = @"mosu";
 #endif
 
+#if MOSUPP_PRIVATE_BETA
+        private const string beta_game_name = @"morasooma-mosupp-210-beta";
+#endif
+
         private const string diagnostics_wait_pid_arg = "--mosu-diagnostics-wait-pid=";
         private const int diagnostics_parent_exit_timeout_ms = 30000;
 
@@ -41,6 +45,9 @@ namespace osu.Desktop
         [STAThread]
         public static void Main(string[] args)
         {
+#if MOSUPP_PRIVATE_BETA
+            Environment.SetEnvironmentVariable("OSU_EXTERNAL_UPDATE_PROVIDER", "MosuPp-private-beta");
+#endif
 #if DEBUG
             Environment.SetEnvironmentVariable("OSU_INSECURE_REQUESTS", "1");
 #endif
@@ -182,7 +189,11 @@ namespace osu.Desktop
 
             var hostOptions = new HostOptions
             {
+#if MOSUPP_PRIVATE_BETA
+                IPCPipeName = !tournamentClient && !renderReplay ? beta_game_name : null,
+#else
                 IPCPipeName = !tournamentClient && !renderReplay ? OsuGame.IPC_PIPE_NAME : null,
+#endif
                 FriendlyGameName = OsuGameBase.GAME_NAME,
             };
 
@@ -204,6 +215,7 @@ namespace osu.Desktop
                     }
                 }
 
+#if !MOSUPP_PRIVATE_BETA
                 if (host.IsPrimaryInstance && !renderReplay)
                 {
                     try
@@ -217,6 +229,8 @@ namespace osu.Desktop
                         Logger.Error(ex, "Failed to start legacy IPC provider");
                     }
                 }
+
+#endif
 
                 if (renderReplay)
                 {
@@ -256,7 +270,9 @@ namespace osu.Desktop
 
         private static string getCompatibleGameName()
         {
-#if DEBUG
+#if MOSUPP_PRIVATE_BETA
+            return beta_game_name;
+#elif DEBUG
             return base_game_name;
 #else
             foreach (string storagePath in getUserStoragePaths())

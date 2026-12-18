@@ -30,6 +30,9 @@ namespace osu.Game.Beatmaps
         public readonly BeatmapInfo BeatmapInfo;
         public readonly BeatmapSetInfo BeatmapSetInfo;
 
+        /// <inheritdoc />
+        public virtual IWorkingBeatmap? SourceForAlternateMods => this;
+
         // TODO: remove once the fallback lookup is not required (and access via `working.BeatmapInfo.Metadata` directly).
         public BeatmapMetadata Metadata => BeatmapInfo.Metadata;
 

@@ -401,7 +401,9 @@ namespace osu.Game.Beatmaps
                                                                        CancellationToken cancellationToken, int computationDelay)
         {
             Mod[] orderedMods = mods?.OrderBy(m => m.Acronym).Select(m => m.DeepClone()).ToArray() ?? Array.Empty<Mod>();
-            string modsKey = ForkDataStore.CreateModsKey(orderedMods);
+            var system = RelaxPpSystemSelection.Current;
+            bool relax = isOsuRelax(ruleset.ShortName, orderedMods);
+            string modsKey = GetAdditionalInfoModsKey(ruleset.ShortName, orderedMods, system);
             var store = ForkDataStore.Instance;
             if (additionalInfoVersions.TryGetValue(ruleset.ShortName, out int knownVersion)
                 && store?.TryGetAdditionalInfo(beatmap.ID, ruleset.ShortName, modsKey, beatmap.MD5Hash, knownVersion, out var known) == true)
@@ -429,7 +431,13 @@ namespace osu.Game.Beatmaps
                     Task.Delay(computationDelay, cancellationToken).Wait(cancellationToken);
 
                 cancellationToken.ThrowIfCancellationRequested();
+                if (relax && RelaxPpSystemSelection.Current != system)
+                    return null;
+
                 StarDifficulty? calculated = computeDifficulty(lookup, cancellationToken, true);
+                if (relax && RelaxPpSystemSelection.Current != system)
+                    return null; // Never publish a result for another slot under this key.
+
                 if (calculated != null && !cancellationToken.IsCancellationRequested)
                     StoreValue(lookup, calculated);
 
@@ -445,6 +453,20 @@ namespace osu.Game.Beatmaps
                 return calculated;
             }, cancellationToken, TaskCreationOptions.HideScheduler | TaskCreationOptions.RunContinuationsAsynchronously, updateScheduler);
         }
+
+        internal static string GetAdditionalInfoModsKey(string ruleset, Mod[] mods, ForkRelaxPpSystem system)
+        {
+            string key = ForkDataStore.CreateModsKey(mods);
+            // The common difficulty version does not change for a MosuPp rebalance. Season the cached
+            // PP text only in this slot; other rulesets and mod settings keep their existing keys.
+            return system == ForkRelaxPpSystem.MosuPp && isOsuRelax(ruleset, mods)
+                ? $"{key}|mosupp:{ForkDataStore.RELAX_MOSU_PP_PERFORMANCE_CALCULATION_VERSION}"
+                : key;
+        }
+
+        private static bool isOsuRelax(string ruleset, Mod[] mods)
+            => ruleset is RulesetInfo.OSU_MODE_SHORTNAME or RulesetInfo.OSU_RELAX_MODE_SHORTNAME
+               && mods.Any(m => m.Acronym is "RX" or "MRX");
 
         private StarDifficulty? computeDifficulty(in DifficultyCacheLookup key, CancellationToken cancellationToken = default, bool calculatePerformance = true)
         {
@@ -591,7 +613,7 @@ namespace osu.Game.Beatmaps
         /// A working beatmap that caches its playable representation.
         /// This is intended as single-use for when it is guaranteed that the playable beatmap can be reused.
         /// </summary>
-        private class PlayableCachedWorkingBeatmap : IWorkingBeatmap
+        internal sealed class PlayableCachedWorkingBeatmap : IWorkingBeatmap
         {
             private readonly IWorkingBeatmap working;
             private IBeatmap? playable;
@@ -606,6 +628,8 @@ namespace osu.Game.Beatmaps
 
             public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken)
                 => playable ??= working.GetPlayableBeatmap(ruleset, mods, cancellationToken);
+
+            public IWorkingBeatmap? SourceForAlternateMods => working.SourceForAlternateMods;
 
             IBeatmapInfo IWorkingBeatmap.BeatmapInfo => working.BeatmapInfo;
             bool IWorkingBeatmap.BeatmapLoaded => working.BeatmapLoaded;

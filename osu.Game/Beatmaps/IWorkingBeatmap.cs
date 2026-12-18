@@ -30,6 +30,12 @@ namespace osu.Game.Beatmaps
         IBeatmapInfo BeatmapInfo { get; }
 
         /// <summary>
+        /// Source to use when a calculation explicitly needs a second playable with different mods.
+        /// Null if the original is unavailable: an already-modified gameplay map is not an unmodified reference.
+        /// </summary>
+        IWorkingBeatmap? SourceForAlternateMods => this;
+
+        /// <summary>
         /// Whether the Beatmap has finished loading.
         ///</summary>
         bool BeatmapLoaded { get; }
