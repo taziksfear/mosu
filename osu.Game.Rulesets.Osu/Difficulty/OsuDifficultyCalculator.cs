@@ -54,7 +54,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
                 if (PreparePerformanceCalculation && RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPp
                     && ManagedRealistikRelaxCalculator.IsRelax(mods))
-                    Relax.MosuPp2.Mp2PrereleaseCalculator.Prepare(beatmap, mods, WorkingBeatmap, emptyAttributes);
+                    Relax.MosuPp2.Mp2BetaCalculator.Prepare(beatmap, mods, WorkingBeatmap, emptyAttributes);
 
                 return emptyAttributes;
             }
@@ -190,7 +190,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
             if (PreparePerformanceCalculation && RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPp
                 && ManagedRealistikRelaxCalculator.IsRelax(mods))
-                Relax.MosuPp2.Mp2PrereleaseCalculator.Prepare(beatmap, mods, WorkingBeatmap, attributes);
+                Relax.MosuPp2.Mp2BetaCalculator.Prepare(beatmap, mods, WorkingBeatmap, attributes);
 
             return attributes;
         }
@@ -205,7 +205,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             // instance. Convert the complete map once and associate that one representation with
             // all prefixes used by the live PP counter.
             if (RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPp)
-                Relax.MosuPp2.Mp2PrereleaseCalculator.PrepareTimed(beatmap, mods, WorkingBeatmap,
+                Relax.MosuPp2.Mp2BetaCalculator.PrepareTimed(beatmap, mods, WorkingBeatmap,
                     attributes.Select(attribute => (OsuDifficultyAttributes)attribute.Attributes));
 
             ManagedRealistikRelaxCalculator.PrepareTimed(beatmap, mods,

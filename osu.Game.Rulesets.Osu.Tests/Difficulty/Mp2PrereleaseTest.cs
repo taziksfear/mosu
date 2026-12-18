@@ -10,7 +10,6 @@ using osu.Game.Configuration;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
-using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Osu.Difficulty;
 using osu.Game.Rulesets.Osu.Difficulty.Relax.MosuPp2;
 using osu.Game.Rulesets.Osu.Mods;
@@ -18,6 +17,7 @@ using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Tests.Beatmaps;
+using Beta = Morasooma.Pp.Beta;
 
 namespace osu.Game.Rulesets.Osu.Tests.Difficulty;
 
@@ -42,7 +42,7 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]
-    public void MatchesLaboratoryDraft(int modCase)
+    public void MatchesVerifiedBetaCore(int modCase)
     {
         IWorkingBeatmap working = GetBeatmap("801165");
         Mod[] mods = modCase switch
@@ -55,31 +55,31 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
         };
         var attributes = (OsuDifficultyAttributes)new OsuDifficultyCalculator(new OsuRuleset().RulesetInfo, working).Calculate(mods);
         IBeatmap playable = working.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, mods);
-        var features = Mp2Features.Extract(playable, mods);
+        var played = Mp2BetaCalculator.Detach(playable, mods);
         Mod[] rxOnly = mods.Where(m => m is OsuModRelax or OsuModMosuRelax).ToArray();
-        var reference = Mp2Features.Extract(working.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, rxOnly), rxOnly);
-        var model = Mp2Model.Evaluate(features, Mp2Parameters.Default, noMod: reference);
+        var reference = Mp2BetaCalculator.Detach(working.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, rxOnly), rxOnly);
+        var core = Beta.PackageCalculator.Create(played,reference);
         var score = perfect(working, attributes, mods);
         var calculator = new OsuPerformanceCalculator();
-        Assert.That(calculator.Calculate(score, attributes).Total, Is.EqualTo(model.PpSs).Within(1e-8));
+        var perfectExpected = core.Calculate(played.HitObjects.Length, new Beta.ScoreInfo(1,score.MaxCombo,
+            score.Statistics[HitResult.Great],0,0,0,0,0,0,0,attributes.SliderCount)).Pp;
+        var perfectActual = (OsuPerformanceAttributes)calculator.Calculate(score, attributes);
+        Assert.That(perfectActual.Total, Is.EqualTo(perfectExpected).Within(1e-8));
+        Assert.That(perfectActual.Aim + perfectActual.MosuPpCursorAgility!.Value, Is.EqualTo(perfectActual.Total).Within(1e-8));
+
         score.Statistics[HitResult.Great] -= 3;
         score.Statistics[HitResult.Ok] = 2;
         score.Statistics[HitResult.Miss] = 1;
         score.Accuracy = .98;
         score.MaxCombo /= 2;
-        Assert.That(calculator.Calculate(score, attributes).Total,
-            Is.EqualTo(Mp2Model.Performance(model, Mp2Parameters.Default, .98, 1)).Within(1e-8));
+        var expected = core.Calculate(played.HitObjects.Length, new Beta.ScoreInfo(.98,score.MaxCombo,
+            score.Statistics[HitResult.Great],2,0,1,0,0,0,0,attributes.SliderCount)).Pp;
+        Assert.That(calculator.Calculate(score, attributes).Total, Is.EqualTo(expected).Within(1e-8));
 
-        // Complete head-miss evidence uses the original draft's note-load rule.
+        // The verified guest and the built-in have the same aggregate evidence.
         var notes = playable.HitObjects.OfType<OsuHitObject>().Where(n => n is not Spinner).ToArray();
-        var missed = new bool[notes.Length];
-        missed[5] = true;
         score.HitEvents.Add(new HitEvent(0, 1, HitResult.Miss, notes[5], null, null));
-        Assert.That(calculator.Calculate(score, attributes).Total,
-            Is.EqualTo(Mp2Model.Performance(model, Mp2Parameters.Default, .98, 1, Mp2Model.MissLoad(model, missed))).Within(1e-8));
-        score.HitEvents.Add(score.HitEvents[0]);
-        Assert.That(calculator.Calculate(score, attributes).Total,
-            Is.EqualTo(Mp2Model.Performance(model, Mp2Parameters.Default, .98, 1)).Within(1e-8));
+        Assert.That(calculator.Calculate(score, attributes).Total, Is.EqualTo(expected).Within(1e-8));
     }
 
     [Test]
@@ -91,16 +91,12 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
         var attributes = (OsuDifficultyAttributes)timed[20].Attributes;
         int count = attributes.HitCircleCount + attributes.SliderCount + attributes.SpinnerCount;
         IBeatmap playable = working.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, mods);
-        var prefix = new Beatmap<HitObject>
-        {
-            BeatmapInfo = playable.BeatmapInfo.Clone(), Difficulty = playable.Difficulty.Clone(),
-            ControlPointInfo = playable.ControlPointInfo, Breaks = playable.Breaks,
-            HitObjects = playable.HitObjects.Take(count).ToList(),
-        };
-        var features = Mp2Features.Extract(prefix, mods);
-        var expected = Mp2Model.Evaluate(features, Mp2Parameters.Default, noMod: features);
-        Assert.That(new OsuPerformanceCalculator().Calculate(perfect(working, attributes, mods), attributes).Total,
-            Is.EqualTo(expected.PpSs).Within(1e-8));
+        var map = Mp2BetaCalculator.Detach(playable,mods);
+        var beta = Beta.PackageCalculator.Create(map,map);
+        var score = perfect(working,attributes,mods);
+        var expected = beta.Calculate(count,new Beta.ScoreInfo(1,score.MaxCombo,
+            score.Statistics[HitResult.Great],0,0,0,0,0,0,0,attributes.SliderCount)).Pp;
+        Assert.That(new OsuPerformanceCalculator().Calculate(score, attributes).Total, Is.EqualTo(expected).Within(1e-8));
     }
 
     private static ScoreInfo perfect(IWorkingBeatmap working, OsuDifficultyAttributes attributes, Mod[] mods)

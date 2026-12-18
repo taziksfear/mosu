@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
@@ -102,12 +102,21 @@ namespace osu.Game.Rulesets.Osu.Difficulty
         [JsonIgnore]
         public string? MosuPpRpRemainderType { get; set; }
 
+        [JsonIgnore]
+        public double? MosuPpCursorAgility { get; set; }
+
         public override IEnumerable<PerformanceDisplayAttribute> GetAttributesForDisplay()
         {
             foreach (var attribute in base.GetAttributesForDisplay())
                 yield return attribute;
 
             yield return new PerformanceDisplayAttribute(nameof(Aim), "Aim", Aim);
+            if (MosuPpCursorAgility is double agility)
+            {
+                yield return new PerformanceDisplayAttribute(nameof(MosuPpCursorAgility), "Cursor Agility", agility);
+                yield break;
+            }
+
             yield return new PerformanceDisplayAttribute(nameof(Speed), "Speed", Speed);
             yield return new PerformanceDisplayAttribute(nameof(Accuracy), "Accuracy", Accuracy);
             yield return new PerformanceDisplayAttribute(nameof(Flashlight), "Flashlight Bonus", Flashlight);

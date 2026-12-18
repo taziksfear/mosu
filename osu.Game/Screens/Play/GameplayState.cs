@@ -25,6 +25,9 @@ namespace osu.Game.Screens.Play
         /// </summary>
         public readonly IBeatmap Beatmap;
 
+        /// <summary>The source before gameplay mods, if this session was created by a player.</summary>
+        internal IWorkingBeatmap? OriginalWorkingBeatmap { get; init; }
+
         /// <summary>
         /// The ruleset used in gameplay.
         /// </summary>

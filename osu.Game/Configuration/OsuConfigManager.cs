@@ -659,7 +659,11 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ForkRelaxStreamBlindMode, false);
             SetDefault(OsuSetting.ForkRelaxStableBpm, 200.0, 60.0, 600.0, 1.0);
             SetDefault(OsuSetting.ForkRelaxStableBpmMigrationComplete, false);
+#if MOSUPP_PRIVATE_BETA
+            SetDefault(OsuSetting.ForkRelaxPpSystem, ForkRelaxPpSystem.MosuPp);
+#else
             SetDefault(OsuSetting.ForkRelaxPpSystem, ForkRelaxPpSystem.MosuRealistik);
+#endif
             SetDefault(OsuSetting.ForkDisableRemoteLogging, false);
             SetDefault(OsuSetting.ForkDisableOnlineRecordSending, false);
             SetDefault(OsuSetting.ForkObservedHitObjectGraphEnabled, false);
