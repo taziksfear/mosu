@@ -38,13 +38,24 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
     [TearDown]
     public void RestoreSystem() => RelaxPpSystemSelection.Current = previous;
 
-    [TestCase(0)]
-    [TestCase(1)]
-    [TestCase(2)]
-    [TestCase(3)]
-    public void MatchesVerifiedBetaCore(int modCase)
+    [TestCase(0, 801165, 1.0)]
+    [TestCase(1, 801165, 1.0)]
+    [TestCase(2, 801165, 1.0)]
+    [TestCase(3, 801165, 1.0)]
+    [TestCase(0, 3057801, 0.50)]
+    [TestCase(1, 4654706, 0.60)]
+    [TestCase(2, 3057801, 0.50)]
+    [TestCase(3, 4654706, 0.60)]
+    [TestCase(0, 2599201, 0.50)]
+    [TestCase(1, 5325405, 0.10)]
+    [TestCase(2, 5325405, 0.10)]
+    [TestCase(3, 2599201, 0.50)]
+    [TestCase(0, 3057802, 1.0)]
+    [TestCase(0, 5325406, 1.0)]
+    public void MatchesVerifiedBetaCore(int modCase, int beatmapId, double multiplier)
     {
         IWorkingBeatmap working = GetBeatmap("801165");
+        ((BeatmapInfo)working.BeatmapInfo).OnlineID = beatmapId;
         Mod[] mods = modCase switch
         {
             1 => new Mod[] { new OsuModRelax(), new OsuModDoubleTime() },
@@ -64,7 +75,7 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
         var perfectExpected = core.Calculate(played.HitObjects.Length, new Beta.ScoreInfo(1,score.MaxCombo,
             score.Statistics[HitResult.Great],0,0,0,0,0,0,0,attributes.SliderCount)).Pp;
         var perfectActual = (OsuPerformanceAttributes)calculator.Calculate(score, attributes);
-        Assert.That(perfectActual.Total, Is.EqualTo(perfectExpected).Within(1e-8));
+        Assert.That(perfectActual.Total, Is.EqualTo(perfectExpected * multiplier).Within(1e-8));
         Assert.That(perfectActual.Aim + perfectActual.MosuPpCursorAgility!.Value, Is.EqualTo(perfectActual.Total).Within(1e-8));
 
         score.Statistics[HitResult.Great] -= 3;
@@ -74,18 +85,23 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
         score.MaxCombo /= 2;
         var expected = core.Calculate(played.HitObjects.Length, new Beta.ScoreInfo(.98,score.MaxCombo,
             score.Statistics[HitResult.Great],2,0,1,0,0,0,0,attributes.SliderCount)).Pp;
-        Assert.That(calculator.Calculate(score, attributes).Total, Is.EqualTo(expected).Within(1e-8));
+        Assert.That(calculator.Calculate(score, attributes).Total, Is.EqualTo(expected * multiplier).Within(1e-8));
 
         // The verified guest and the built-in have the same aggregate evidence.
         var notes = playable.HitObjects.OfType<OsuHitObject>().Where(n => n is not Spinner).ToArray();
         score.HitEvents.Add(new HitEvent(0, 1, HitResult.Miss, notes[5], null, null));
-        Assert.That(calculator.Calculate(score, attributes).Total, Is.EqualTo(expected).Within(1e-8));
+        Assert.That(calculator.Calculate(score, attributes).Total, Is.EqualTo(expected * multiplier).Within(1e-8));
     }
 
-    [Test]
-    public void TimedPerformanceDoesNotIncludeFutureNotes()
+    [TestCase(801165, 1.0)]
+    [TestCase(3057801, 0.50)]
+    [TestCase(4654706, 0.60)]
+    [TestCase(2599201, 0.50)]
+    [TestCase(5325405, 0.10)]
+    public void TimedPerformanceDoesNotIncludeFutureNotes(int beatmapId, double multiplier)
     {
         IWorkingBeatmap working = GetBeatmap("801165");
+        ((BeatmapInfo)working.BeatmapInfo).OnlineID = beatmapId;
         Mod[] mods = { new OsuModRelax() };
         var timed = new OsuDifficultyCalculator(new OsuRuleset().RulesetInfo, working).CalculateTimed(mods);
         var attributes = (OsuDifficultyAttributes)timed[20].Attributes;
@@ -96,7 +112,25 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
         var score = perfect(working,attributes,mods);
         var expected = beta.Calculate(count,new Beta.ScoreInfo(1,score.MaxCombo,
             score.Statistics[HitResult.Great],0,0,0,0,0,0,0,attributes.SliderCount)).Pp;
-        Assert.That(new OsuPerformanceCalculator().Calculate(score, attributes).Total, Is.EqualTo(expected).Within(1e-8));
+        Assert.That(new OsuPerformanceCalculator().Calculate(score, attributes).Total, Is.EqualTo(expected * multiplier).Within(1e-8));
+    }
+
+    [TestCase(3057801, 0.50)]
+    [TestCase(4654706, 0.60)]
+    [TestCase(2599201, 0.50)]
+    [TestCase(5325405, 0.10)]
+    [TestCase(3057802, 1.0)]
+    public void LegacyFallbackReceivesOnlyBetaMapOverride(int beatmapId, double multiplier)
+    {
+        IWorkingBeatmap working = GetBeatmap("801165");
+        ((BeatmapInfo)working.BeatmapInfo).OnlineID = beatmapId;
+        Mod[] mods = { new OsuModRelax(), new ModWindUp() };
+        var attributes = (OsuDifficultyAttributes)new OsuDifficultyCalculator(new OsuRuleset().RulesetInfo, working).Calculate(mods);
+        var score = perfect(working, attributes, mods);
+        double original = Mp2PrereleaseCalculator.CalculatePerformance(score, attributes).Total;
+        Assert.That(original, Is.GreaterThan(0));
+        Assert.That(Mp2BetaCalculator.CalculatePerformance(score, attributes).Total, Is.EqualTo(original * multiplier).Within(1e-8));
+        Assert.That(Mp2PrereleaseCalculator.CalculatePerformance(score, attributes).Total, Is.EqualTo(original).Within(1e-8));
     }
 
     private static ScoreInfo perfect(IWorkingBeatmap working, OsuDifficultyAttributes attributes, Mod[] mods)
