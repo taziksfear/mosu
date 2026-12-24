@@ -41,7 +41,7 @@ internal static class Mp2BetaCalculator
     public static OsuPerformanceAttributes CalculatePerformance(ScoreInfo score, OsuDifficultyAttributes attributes)
     {
         if (!prepared.TryGetValue(attributes, out var map))
-            return Mp2PrereleaseCalculator.CalculatePerformance(score, attributes);
+            return ApplyMapMultiplier(Mp2PrereleaseCalculator.CalculatePerformance(score, attributes), score.BeatmapInfo?.OnlineID ?? -1);
 
         int count = attributes.HitCircleCount + attributes.SliderCount + attributes.SpinnerCount;
         int get(HitResult result) => Math.Max(0, score.Statistics.GetValueOrDefault(result));
@@ -50,21 +50,47 @@ internal static class Mp2BetaCalculator
             get(HitResult.LargeTickMiss), get(HitResult.SliderTailHit));
         Beta.PerformanceAttributes result = map.Calculate(count, input);
         double agility = result.Breakdown?.Speed ?? 0;
-        return new OsuPerformanceAttributes
+        return ApplyMapMultiplier(new OsuPerformanceAttributes
         {
             Total = result.Total,
             Aim = result.Total - agility,
             MosuPpCursorAgility = agility,
             EffectiveMissCount = input.Miss,
+        }, map.BeatmapId);
+    }
+
+    // Final PP exceptions for specific online difficulties, independent of mods or score.
+    private static OsuPerformanceAttributes ApplyMapMultiplier(OsuPerformanceAttributes attributes, int beatmapId)
+    {
+        double multiplier = beatmapId switch
+        {
+            3057801 => 0.50,
+            4654706 => 0.60,
+            _ => 1.0,
         };
+
+        if (multiplier == 1)
+            return attributes;
+
+        attributes.Total *= multiplier;
+        attributes.Aim *= multiplier;
+        attributes.Speed *= multiplier;
+        attributes.Accuracy *= multiplier;
+        attributes.Reading *= multiplier;
+        attributes.Flashlight *= multiplier;
+        attributes.MosuPpCursorAgility *= multiplier;
+        return attributes;
     }
 
     private sealed class PreparedMap
     {
         private readonly Lazy<(Beta.CalculatorSession<Beta.PackageCalculator.Attributes> Session,int Count)> session;
 
+        public int BeatmapId { get; }
+
         public PreparedMap(IBeatmap played, Mod[] mods, IWorkingBeatmap working)
         {
+            BeatmapId = working.BeatmapInfo.OnlineID;
             var relax = mods.Where(m => m is OsuModRelax or OsuModMosuRelax).ToArray();
             session = new Lazy<(Beta.CalculatorSession<Beta.PackageCalculator.Attributes>, int)>(() =>
             {
