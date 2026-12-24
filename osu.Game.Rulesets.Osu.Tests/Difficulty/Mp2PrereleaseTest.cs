@@ -46,7 +46,12 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
     [TestCase(1, 4654706, 0.60)]
     [TestCase(2, 3057801, 0.50)]
     [TestCase(3, 4654706, 0.60)]
+    [TestCase(0, 2599201, 0.50)]
+    [TestCase(1, 5325405, 0.10)]
+    [TestCase(2, 5325405, 0.10)]
+    [TestCase(3, 2599201, 0.50)]
     [TestCase(0, 3057802, 1.0)]
+    [TestCase(0, 5325406, 1.0)]
     public void MatchesVerifiedBetaCore(int modCase, int beatmapId, double multiplier)
     {
         IWorkingBeatmap working = GetBeatmap("801165");
@@ -91,6 +96,8 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
     [TestCase(801165, 1.0)]
     [TestCase(3057801, 0.50)]
     [TestCase(4654706, 0.60)]
+    [TestCase(2599201, 0.50)]
+    [TestCase(5325405, 0.10)]
     public void TimedPerformanceDoesNotIncludeFutureNotes(int beatmapId, double multiplier)
     {
         IWorkingBeatmap working = GetBeatmap("801165");
@@ -110,6 +117,8 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
 
     [TestCase(3057801, 0.50)]
     [TestCase(4654706, 0.60)]
+    [TestCase(2599201, 0.50)]
+    [TestCase(5325405, 0.10)]
     [TestCase(3057802, 1.0)]
     public void LegacyFallbackReceivesOnlyBetaMapOverride(int beatmapId, double multiplier)
     {
