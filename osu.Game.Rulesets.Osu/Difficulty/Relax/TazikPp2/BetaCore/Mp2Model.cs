@@ -602,11 +602,8 @@ namespace Morasooma.Pp.Beta
                 ? pow(1 - Math.Clamp(p.MinMissLossPerMiss, 0, 1), missCount)
                 : 1;
             double loss = 1 - Math.Min(contextualFactor, minimumFactor);
-            return d.PpSs * accuracyFactor * Math.Max(0, 1 - MissLossScale(missCount) * loss);
+            return d.PpSs * accuracyFactor * Math.Max(0, 1 - 1.09 * loss);
         }
-
-        internal static double MissLossScale(int misses)
-            => 1.09 * (1 + Math.Min(.08, Math.Max(0, misses - 17) * .003));
 
         /// <summary>SS PP of a difficulty: log-quadratic around PpReference, slope floored at PpMinSlope.</summary>
         public static double PpOfDifficulty(double difficulty, Mp2Parameters p)

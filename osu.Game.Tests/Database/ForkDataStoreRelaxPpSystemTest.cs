@@ -95,7 +95,7 @@ namespace osu.Game.Tests.Database
             Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.MosuPp), Is.EqualTo(40));
             Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.TazikPp), Is.EqualTo(44));
             Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.MosuPpPrerelease), Is.EqualTo(46));
-            Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.MosuPp211), Is.EqualTo(52));
+            Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.MosuPp211), Is.EqualTo(53));
             store.Dispose();
             store = new ForkDataStore(storage);
             for (int i = 0; i < systems.Length; i++)

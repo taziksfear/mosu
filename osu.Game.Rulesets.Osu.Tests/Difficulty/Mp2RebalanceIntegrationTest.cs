@@ -167,14 +167,21 @@ public class Mp2RebalanceIntegrationTest : DifficultyCalculatorTest
         Assert.That(Beta.RuleProfile.NmBpmThreshold(8), Is.EqualTo(210));
         Assert.That(Beta.RuleProfile.BpmBonus(.5,350,10), Is.Zero);
         Assert.That(Beta.RuleProfile.BpmBonus(.5,360,10), Is.EqualTo(.015).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(0), Is.EqualTo(1.09));
-        Assert.That(Beta.Mp2Model.MissLossScale(7), Is.EqualTo(1.09));
-        Assert.That(Beta.Mp2Model.MissLossScale(17), Is.EqualTo(1.09));
-        Assert.That(Beta.Mp2Model.MissLossScale(18), Is.EqualTo(1.09*1.003).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(25), Is.EqualTo(1.09*1.024).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(43), Is.EqualTo(1.09*1.078).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(44), Is.EqualTo(1.09*1.08).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(100), Is.EqualTo(1.09*1.08).Within(1e-10));
+        // The approved 2.1.0 direct miss loss is constant, without a count-dependent surcharge.
+        var parameters = Beta.Mp2Parameters.Default;
+        Assert.That(parameters.MissExponent, Is.EqualTo(2));
+        Assert.That(parameters.MinMissLossPerMiss, Is.EqualTo(.01));
+        foreach (double hard in new[] { 1.0, 100.0, 1000.0 })
+        foreach (int miss in new[] { 0, 1, 7, 17, 18, 25, 43, 44, 100 })
+        foreach (double? load in new double?[] { null, 0, miss * .5, miss })
+        {
+            var model = new Beta.Mp2Difficulty { PpSs = 1000, HardNotes = hard };
+            double effective = miss == 0 ? 0 : load ?? miss;
+            double contextual = Math.Pow(hard / (hard + effective), 2);
+            double minimum = Math.Pow(.99, miss);
+            double expected = 1000 * Math.Max(0, 1 - 1.09 * (1 - Math.Min(contextual, minimum)));
+            Assert.That(Beta.Mp2Model.Performance(model, parameters, 1, miss, load), Is.EqualTo(expected).Within(1e-8));
+        }
         var profile=new Beta.RuleProfile();
         profile.Parts[(int)Beta.SkillSet.Stream,0]=1;
         Assert.That(profile.Factor((int)Beta.SkillSet.Stream,.95,.5,.5), Is.EqualTo(Math.Pow(.95,2.5)).Within(1e-10));

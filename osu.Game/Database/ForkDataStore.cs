@@ -42,7 +42,7 @@ namespace osu.Game.Database
 
         public const int RELAX_TAZIK_PP_PERFORMANCE_CALCULATION_VERSION = 44;
         public const int RELAX_PRERELEASE_PERFORMANCE_CALCULATION_VERSION = 46;
-        public const int RELAX_MOSU_PP211_PERFORMANCE_CALCULATION_VERSION = 52;
+        public const int RELAX_MOSU_PP211_PERFORMANCE_CALCULATION_VERSION = 53;
 
         // The prerelease uses the existing versioned JSON cache in fork.realm; no schema migration.
         private const string prerelease_cache_ruleset = "library-relax-pp";
