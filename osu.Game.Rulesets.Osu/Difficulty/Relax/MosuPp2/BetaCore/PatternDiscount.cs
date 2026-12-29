@@ -13,12 +13,18 @@ internal static class PatternDiscount
         for (int i = 0; i + 5 < p.Length; i++)
             if (Matches(p, time, afterBreak, i, 5))
                 for (int j = i + 1; j <= i + 5; j++) factors[j] = .66;
+        // Squares and regular convex polygons: require a closed, consistently timed loop
+        // with similar edges and interior angles. Open/non-repeating control is untouched.
+        for (int edges = 4; edges <= 6; edges++)
+            for (int i = 0; i + edges < p.Length; i++)
+                if (RegularConvex(p,time,afterBreak,i,edges))
+                    for (int j = i + 1; j <= i + edges; j++) factors[j] = Math.Min(factors[j], .66);
         for (int i = 0; i + 3 < p.Length; i++)
         {
             double factor=TriangleFactor(p,time,afterBreak,i,beatLength,rawRate);
             if(factor==1) continue;
             for (int j = i + 1; j <= i + 3; j++)
-                if (factors[j] == 1) factors[j] = factor;
+                factors[j] = Math.Min(factors[j], factor);
         }
         return factors;
     }
@@ -49,23 +55,30 @@ internal static class PatternDiscount
         if(angle<100)
         {
             // Minor fade near the cutoff: prevent a tiny movement from creating a rating cliff.
-            return .495 + .505*RuleProfile.Smooth(angle,97,100);
+            return .45 + .55*RuleProfile.Smooth(angle,97,100);
         }
 
-        if (beats==null || k+3>=beats.Length) return 1;
-        Span<double> bpms=stackalloc double[3];
-        for(int i=0;i<3;i++)
+        return 1; // Obtuse/non-regular triangles are not rewarded merely for closing.
+    }
+
+    internal static bool RegularConvex(Vector2d[] p, double[] time, bool[] breaks, int first, int edges)
+    {
+        double min = double.PositiveInfinity, max = 0, fast = double.PositiveInfinity, slow = 0;
+        int sign = 0;
+        double expected = (edges - 2) * 180.0 / edges;
+        for (int j = 0; j < edges; j++)
         {
-            var beat=beats[k+i+1];
-            if(!(beat>0) || !double.IsFinite(beat)) return 1;
-            bpms[i]=60000*rawRate/beat;
+            int k = first + j;
+            double gap = time[k+1]-time[k], length = D2(p[k],p[k+1]);
+            if (breaks[k+1] || gap < .035 || gap > .45 || length < .5625) return false;
+            min=Math.Min(min,length); max=Math.Max(max,length); fast=Math.Min(fast,gap); slow=Math.Max(slow,gap);
+            var a=p[first+(j+edges-1)%edges]; var b=p[k]; var c=p[first+(j+1)%edges];
+            double side=Side(a,b,c);
+            if (Math.Abs(side)<1e-9 || (sign!=0 && Math.Sign(side)!=sign) || Math.Abs(Angle(a,b,c)-expected)>20) return false;
+            sign=Math.Sign(side);
         }
-        bpms.Sort();
-        double effectiveBpm=Math.Min(bpms[1],30*rawRate/gaps[1]);
-        double tempo=RuleProfile.Smooth(effectiveBpm,180,360);
-        double spacing=RuleProfile.Smooth(Math.Sqrt(edges[1]),1.2,3.8);
-        double angleWeight=RuleProfile.Smooth(angle,100,108)*(1-RuleProfile.Smooth(angle,157,165));
-        return 1 + .12*tempo*spacing*angleWeight;
+        // Regular stars are handled by Matches, and are not convex polygons.
+        return max<=2.56*min && slow<=1.65*fast && D2(p[first],p[first+edges])<=.0625*min;
     }
 
     private static double D2(Vector2d a, Vector2d b) => Vector2d.Dot(b - a, b - a);

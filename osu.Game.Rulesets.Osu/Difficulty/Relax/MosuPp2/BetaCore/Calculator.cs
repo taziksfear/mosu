@@ -23,9 +23,24 @@ public static class PackageCalculator
         return RuleProfile.Smooth((end-start)/(1.5*1000),75,120);
     }
 
-    internal static double DtPremium(double rate) => rate <= 1.5
-        ? .24 * Math.Max(0,rate-1)
-        : .12 + .01*(rate-1.5);
+    // The clock is priced once, linearly. Native/lower AR earns 0.55% per 0.01x;
+    // raising AR fades it to 0.30% over a rate-proportional AR band: small at
+    // 1.01x, broad enough at high rates to avoid an AR threshold cliff.
+    internal static double DtPremium(double rate, double arRaise = 0)
+        => Math.Max(0, rate - 1) * (.55 - .25 * RuleProfile.Smooth(arRaise, 0, Math.Max(.01, rate - 1)));
+
+    internal static double ArPenalty(double nativeAr, double effectiveAr)
+    {
+        if (effectiveAr <= nativeAr) return 1;
+        double normalLoss = nativeAr < 11
+            ? .15 * Math.Clamp((effectiveAr - nativeAr) / (11 - nativeAr), 0, 1)
+            : 0;
+        // Extended DA/DT can exceed AR11. Continue without a flat or discontinuous
+        // branch; maps already at AR11+ only receive the modest per-AR slope.
+        double extendedLoss = .05 * Math.Max(0, effectiveAr - Math.Max(11, nativeAr));
+        return Math.Max(.70, 1 - normalLoss - extendedLoss);
+    }
+
     public sealed class Attributes : DifficultyAttributes
     {
         public Mp2Difficulty Model { get; init; } = new();
@@ -36,28 +51,18 @@ public static class PackageCalculator
         public double LongSlop { get; init; }
     }
 
-    internal static bool IsNeutral(string mod) => mod is "RX" or "MRX" or "CL" or "NF";
+    internal static bool IsNeutral(string mod) => mod is "RX" or "MRX" or "CL" or "NF" or "FX" or "MR" or "SO" or "MU" or "CN" or "SD" or "PF";
 
     internal static (double Multiplier, bool RescaleDt) Policy(IReadOnlyList<string> mods, double rate, double playedAr, double? nativeAr, double? finalAr, bool lockArOd = false)
     {
         bool dt = rate >= 1 && mods.Any(m => m is "DT" or "NC");
-        bool da = mods.Contains("DA"), ez = mods.Contains("EZ"), hr = mods.Contains("HR");
-        double? noDaAr = ez ? nativeAr / 2 : hr && nativeAr.HasValue ? Math.Min(10, nativeAr.Value * 1.4) : nativeAr;
-        bool daLowDt = da && noDaAr.HasValue && playedAr < noDaAr.Value - 1e-4 && finalAr.HasValue && finalAr.Value <= 10 + 1e-4;
-        bool linear = dt && !daLowDt && !lockArOd;
-        double multiplier = 1.7;
-        // A DA tag is not a reading bonus by itself. Within the NM family,
-        // keep the normal base unless DA actually lowered native AR.
-        bool nonLoweringDa = da && (!nativeAr.HasValue || playedAr >= nativeAr.Value - 1e-4);
-        if (rate == 1 && mods.All(m => IsNeutral(m) || m is "HD" or "HR" || (m == "DA" && nonLoweringDa))) multiplier = 1.25;
-        else if (!dt && ez) multiplier = da && nativeAr - playedAr >= 1 - 1e-4 ? 1.4 : 1.6;
-        else if (!dt && da && nativeAr > playedAr)
-        {
-            double x = Math.Clamp(nativeAr.Value - playedAr, 0, 1);
-            multiplier -= .1 * x * x * (3 - 2 * x);
-        }
-        if (linear) multiplier *= 1 + DtPremium(rate);
-        return (multiplier, linear);
+        double effective = finalAr ?? playedAr;
+        double original = nativeAr ?? effective;
+        // A mod's presence alone never changes the base multiplier. AR changes are
+        // evaluated after all difficulty and rate mods; low-AR reading is weighted per skill.
+        double multiplier = 1.25 * ArPenalty(original, effective);
+        if (dt) multiplier *= 1 + DtPremium(rate, Math.Max(0, effective - original));
+        return (multiplier, dt);
     }
 
     private static HitObject? FirstNote(Beatmap map)
@@ -67,7 +72,9 @@ public static class PackageCalculator
         return null;
     }
 
-    internal static bool NmFamily(bool dt,double playedAr,double? nativeAr) => !dt || (nativeAr.HasValue && playedAr <= nativeAr.Value + 1e-4);
+    // Do not change score rules discontinuously at native AR or at 1.00x.
+    internal static double SlopWeight(double rate, double playedAr, double? nativeAr)
+        => RuleProfile.Smooth(rate, 1, 1.5) * RuleProfile.Smooth(playedAr - (nativeAr ?? playedAr), 0, .25);
 
     private sealed class Difficulty(double longSlop) : DifficultyCalculator<Attributes>
     {
@@ -79,18 +86,19 @@ public static class PackageCalculator
             double? nativeAr = clean is HitObject c ? Mp2Features.ArFromPreempt(c.TimePreempt) : null;
             double playedAr = Mp2Features.ArFromPreempt(first.Value.TimePreempt);
             double finalAr = Mp2Features.ArFromPreempt(first.Value.TimePreempt / beatmap.ClockRate);
-            bool nmJump=NmFamily(beatmap.ClockRate > 1 && beatmap.Mods.Any(m=>m is "DT" or "NC"),finalAr,nativeAr);
+            double slopWeight = beatmap.Mods.Any(m=>m is "DT" or "NC") ? SlopWeight(beatmap.ClockRate,finalAr,nativeAr) : 0;
             var policy = Policy(beatmap.Mods, beatmap.ClockRate, playedAr, nativeAr, finalAr);
             double? scoringRate = policy.RescaleDt ? 1 : null;
             var features = Mp2Features.Extract(beatmap, scoringRate);
             var baseline = (features.ModTags & Mp2ModTags.RelaxOnly) != 0 ? features
                 : clean.HasValue ? Mp2Features.Extract(reference) : null;
-            var model = Mp2Model.Evaluate(features, Mp2Parameters.Default, noMod: baseline, nmJump:nmJump, suppressControlHd:beatmap.Mods.Contains("HD"));
+            var model = Mp2Model.Evaluate(features, Mp2Parameters.Default, noMod: baseline, slopWeight:slopWeight, suppressControlHd:beatmap.Mods.Contains("HD"));
             double capWindow = Math.Min(19.5, clean is HitObject orig && orig.GreatWindow > 0 ? orig.GreatWindow : 19.5);
             Mp2Difficulty? capped = null;
-            if (beatmap.Mods.Contains("DA") && first.Value.GreatWindow > 0 && first.Value.GreatWindow < capWindow - 1e-4)
-                capped = Mp2Model.Evaluate(Mp2Features.Extract(beatmap, scoringRate, capWindow), Mp2Parameters.Default, noMod: baseline,nmJump:nmJump,suppressControlHd:beatmap.Mods.Contains("HD"));
-            return new Attributes { Model = model, WithoutDaOdBonus = capped, Multiplier = policy.Multiplier, Prefix=beatmap.HitObjects.Length, Classic=beatmap.Mods.Contains("CL"), LongSlop=nmJump ? 0 : longSlop };
+            double great = scoringRate == 1 && beatmap.LockDifficultyAdjust ? first.Value.GreatWindow / beatmap.ClockRate : first.Value.GreatWindow;
+            if (beatmap.Mods.Contains("DA") && great > 0 && great < capWindow - 1e-4)
+                capped = Mp2Model.Evaluate(Mp2Features.Extract(beatmap, scoringRate, capWindow), Mp2Parameters.Default, noMod: baseline,slopWeight:slopWeight,suppressControlHd:beatmap.Mods.Contains("HD"));
+            return new Attributes { Model = model, WithoutDaOdBonus = capped, Multiplier = policy.Multiplier, Prefix=beatmap.HitObjects.Length, Classic=beatmap.Mods.Contains("CL"), LongSlop=longSlop };
         }
     }
 

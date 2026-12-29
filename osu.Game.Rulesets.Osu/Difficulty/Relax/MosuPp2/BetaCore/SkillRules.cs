@@ -9,17 +9,18 @@ internal sealed class RuleProfile
 {
     internal const int Sets = 6, Components = 4;
     internal readonly double[,] Parts = new double[Sets, Components];
-    private double controlBonus, bpmBonus, slopRelief, nmRelief;
+    private double bpmBonus, slopRelief, nmRelief;
+    private readonly double[] readingBonus = new double[Sets];
 
-    internal void Add(Mp2Features f, Mp2NoteTypes t, int i, double weight, double[] parts, bool nmJump, double preludeRelief = 0)
+    internal void Add(Mp2Features f, Mp2NoteTypes t, int i, double weight, double[] parts, double slopWeight, double preludeRelief = 0)
     {
         if (!(weight > 0) || !double.IsFinite(weight)) return;
         var m = t.Membership[i];
         double stream = m[(int)Mp2NoteType.Stream] + m[(int)Mp2NoteType.SpacedStream];
         double control = m[(int)Mp2NoteType.Zigzag] + m[(int)Mp2NoteType.Jitter];
         double jump = m[(int)Mp2NoteType.JumpBackForth] + m[(int)Mp2NoteType.JumpAngular] + m[(int)Mp2NoteType.JumpFlow];
-        double nm = nmJump ? jump : 0;
-        double slop = nmJump ? 0 : jump * Smooth(t.Repeat[i], .45, .8);
+        double slop = jump * slopWeight * Smooth(t.Repeat[i], .45, .8);
+        double nm = jump - slop;
         double other = Math.Max(0, 1 - stream - control - slop - nm);
         double weightedMovement = 0;
         for (int j = 0; j < 3; j++)
@@ -40,14 +41,19 @@ internal sealed class RuleProfile
         Parts[(int)SkillSet.Tech,3] += weight*parts[3]*tech;
         Parts[(int)SkillSet.Neutral,3] += weight*parts[3]*(1-tech);
         double beat=f.BeatLength[i], bpm= beat > 0 ? 60000 * f.RawRate / beat : 300;
-        if (control > 0)
-            controlBonus += weightedMovement * control * ControlArBonus(EffectiveAr(f,i),bpm);
+        double ar = EffectiveAr(f, i);
+        double reading = ControlArBonus(ar, bpm);
+        // Only non-stream movement receives reading credit. Stream shares, including spaced streams, remain zero.
+        readingBonus[(int)SkillSet.Neutral] += weightedMovement * other * reading;
+        readingBonus[(int)SkillSet.Control] += weightedMovement * control * reading;
+        readingBonus[(int)SkillSet.Slop] += weightedMovement * slop * reading;
+        readingBonus[(int)SkillSet.NmJump] += weightedMovement * nm * reading;
         if (nm > 0 && i > 0 && !t.Break[i] && !t.Chord[i] && beat>0 && Math.Abs(beat-f.BeatLength[i-1]) <= .001*beat)
         {
             double ratio = (f.MapTime[i]-f.MapTime[i-1])*1000/beat;
             double distance = f.Position.Length > i && f.FixedStart.Length > i
                 ? (f.Position[i]-(f.FixedStart[i] ?? f.Position[i-1])).Length : 0;
-            bpmBonus += weightedMovement * nm * (BpmBonus(ratio,bpm)+WideNmBonus(ratio,bpm,distance));
+            bpmBonus += weightedMovement * nm * (BpmBonus(ratio,bpm,ar)+WideNmBonus(ratio,bpm,distance,ar));
         }
     }
     internal static double EffectiveAr(Mp2Features f,int i) => Mp2Features.ArFromPreempt(f.Preempt[i]*f.Rate/f.RawRate);
@@ -57,18 +63,23 @@ internal sealed class RuleProfile
         return x*x*(3-2*x);
     }
     internal static double ControlArBonus(double ar,double bpm)
-    {
-        double baseBonus = ar >= 9.5 ? 0
-            : ar > 9.4 ? .04 * Smooth(9.5-ar,0,.1)
-            : ar > 9 ? .04 + .025*(9.4-ar)
-            : Math.Min(.15,.05+.02*(9-ar));
-        return baseBonus * Math.Clamp(1+(bpm-300)/500,.8,1.2);
-    }
-    internal static double BpmBonus(double halfBeatRatio,double bpm)
-        => Math.Clamp(.0015*(bpm-350),0,.30) * (1-Smooth(Math.Abs(halfBeatRatio-.5),.03,.07));
+        => Math.Clamp(.02 * (9 - ar) * Math.Max(0,bpm) / 300, 0, .15);
 
-    internal static double WideNmBonus(double ratio,double bpm,double distance)
-        => .10*Smooth(distance,2.7,4.2)*Smooth(bpm,330,350)*(1-Smooth(Math.Abs(ratio-.5),.03,.07));
+    // Keep the number of visible half-beat notes equal to 350 BPM / AR10.
+    internal static double NmBpmThreshold(double ar)
+    {
+        double preempt = ar < 5 ? 1800 - 120 * ar : 1950 - 150 * ar;
+        return 350 * 450 / Math.Max(150, preempt);
+    }
+
+    internal static double BpmBonus(double halfBeatRatio,double bpm,double ar=10)
+        => Math.Clamp(.0015*(bpm-NmBpmThreshold(ar)),0,.30) * (1-Smooth(Math.Abs(halfBeatRatio-.5),.03,.07));
+
+    internal static double WideNmBonus(double ratio,double bpm,double distance,double ar=10)
+    {
+        double threshold = NmBpmThreshold(ar);
+        return .10*Smooth(distance,2.7,4.2)*Smooth(bpm,threshold*330/350,threshold)*(1-Smooth(Math.Abs(ratio-.5),.03,.07));
+    }
 
     // Rolling fixed chart-time slices, independent of how fast the chart is played.
     // Count only non-jump movement as supporting evidence for softening the jump combo penalty.
@@ -115,16 +126,17 @@ internal sealed class RuleProfile
     internal double Factor(int i,double acc,double miss,double combo,double longSlop=0)
     {
         var mass=Mass(i);
-        return (SkillSet)i switch
+        double factor = (SkillSet)i switch
         {
             SkillSet.Stream => Math.Pow(acc,2.5),  // Misses affect the reported accuracy, not a second factor.
-            SkillSet.Control => Math.Pow(acc,1.25)*miss*(mass>0?1+controlBonus/mass:1),
-            SkillSet.Slop => 1.17*((1-longSlop)*Math.Pow(acc,.75)*(1-.9*(1-miss))*ComboPower(combo,.55,slopRelief,mass)
-                +longSlop*Math.Pow(acc,.70)*(1-.9*.73*(1-miss))*ComboPower(Math.Min(1,combo/.35),.55,slopRelief,mass)),
+            SkillSet.Control => Math.Pow(acc,1.25)*miss,
+            SkillSet.Slop => Math.Min(acc*miss*ComboPower(combo,.20,slopRelief,mass), 1.17*((1-longSlop)*Math.Pow(acc,.75)*(1-.9*(1-miss))*ComboPower(combo,.55,slopRelief,mass)
+                +longSlop*Math.Pow(acc,.70)*(1-.9*.73*(1-miss))*ComboPower(Math.Min(1,combo/.35),.55,slopRelief,mass))),
             SkillSet.NmJump => acc*miss*ComboPower(combo,.20,nmRelief,mass)*(mass>0?1+bpmBonus/mass:1),
             SkillSet.Tech => 1.25*Math.Pow(acc,1.25)*miss*Math.Pow(combo,.40),
             _ => acc*miss
         };
+        return factor * (mass>0 ? 1 + readingBonus[i]/mass : 1);
     }
 
     internal static double Combo(ScoreInfo s,int prefix,bool classic)
