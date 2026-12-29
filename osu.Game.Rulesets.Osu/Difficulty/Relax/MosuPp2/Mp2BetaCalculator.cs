@@ -96,7 +96,10 @@ internal static class Mp2BetaCalculator
             var relax = mods.Where(m => m is OsuModRelax or OsuModMosuRelax).ToArray();
             session = new Lazy<(Beta.CalculatorSession<Beta.PackageCalculator.Attributes>, int)>(() =>
             {
-                Beta.Beatmap map = Detach(played, mods);
+                Mod[] geometryMods = mods.Where(m => m is not OsuModMirror).ToArray();
+                var geometry = geometryMods.Length == mods.Length ? played
+                    : working.SourceForAlternateMods.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, geometryMods);
+                Beta.Beatmap map = Detach(geometry, mods);
                 Beta.Beatmap vanilla = mods.All(m => m is OsuModRelax or OsuModMosuRelax)
                     ? map
                     : Detach(working.SourceForAlternateMods.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, relax), relax);
@@ -132,7 +135,7 @@ internal static class Mp2BetaCalculator
         }
 
         return new Beta.Beatmap(objects.ToArray(), map.Difficulty.CircleSize,
-            mods.OfType<IApplicableToRate>().Aggregate(1.0, (rate, m) => m.ApplyToRate(0, rate)), mods.Select(m => m.Acronym).ToArray());
+            mods.OfType<IApplicableToRate>().Aggregate(1.0, (rate, m) => m.ApplyToRate(0, rate)), mods.Select(m => m.Acronym).ToArray(), lockDifficultyAdjust: mods.Any(m => m is ModRateAdjust adjust && adjust.LockDifficultyAdjust.Value));
     }
 
     private static Beta.SliderSample[] SampleSlider(Slider slider)

@@ -24,13 +24,14 @@ public sealed class Beatmap
 {
     private readonly string[] mods;
 
-    public Beatmap(ReadOnlyMemory<HitObject> hitObjects, double circleSize, double clockRate, string[] mods, MapGeometry? geometry = null)
+    public Beatmap(ReadOnlyMemory<HitObject> hitObjects, double circleSize, double clockRate, string[] mods, MapGeometry? geometry = null, bool lockDifficultyAdjust = false)
     {
         HitObjects = hitObjects;
         CircleSize = circleSize;
         ClockRate = clockRate;
         this.mods = mods;
         Geometry = geometry;
+        LockDifficultyAdjust = lockDifficultyAdjust;
     }
 
     public ReadOnlyMemory<HitObject> HitObjects { get; }
@@ -38,9 +39,10 @@ public sealed class Beatmap
     public double ClockRate { get; }
     public IReadOnlyList<string> Mods => mods;
     public MapGeometry? Geometry { get; }
+    public bool LockDifficultyAdjust { get; }
     public Beatmap Prefix(int count) => new(HitObjects[..count], CircleSize, ClockRate, mods,
-        Geometry == null ? null : Geometry with { Objects = Geometry.Objects[..count] });
-    internal Beatmap WithGeometry(MapGeometry geometry) => new(HitObjects, CircleSize, ClockRate, mods, geometry);
+        Geometry == null ? null : Geometry with { Objects = Geometry.Objects[..count] }, LockDifficultyAdjust);
+    internal Beatmap WithGeometry(MapGeometry geometry) => new(HitObjects, CircleSize, ClockRate, mods, geometry, LockDifficultyAdjust);
 }
 
 public readonly record struct ScoreInfo(double Accuracy, int MaxCombo, int Great, int Ok, int Meh, int Miss,

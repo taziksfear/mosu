@@ -163,7 +163,10 @@ namespace Morasooma.Pp.Beta
                 freeTime[i] = double.IsNaN(nextFree) ? time[i] - 1 : Math.Min(nextFree, time[i]);
                 if (i > 0) freeTime[i] = Math.Min(freeTime[i], time[i] - MIN_FREE_SHARE * (time[i] - time[i - 1]));
                 fixedStart[i] = double.IsNaN(nextFree) ? position[i] : nextStart;
-                var great = minimumGreatWindow is double min && o.GreatWindow > 0 ? Math.Max(min, o.GreatWindow) : o.GreatWindow;
+                // Removing the clock from movement also removes the clock's compensation
+                // for a locked hit window. DA OD itself is still evaluated.
+                double rawGreat = scoringRate == 1 && map.LockDifficultyAdjust ? o.GreatWindow / map.ClockRate : o.GreatWindow;
+                var great = minimumGreatWindow is double min && rawGreat > 0 ? Math.Max(min, rawGreat) : rawGreat;
                 window[i] = great / rate / 1000;
                 preempt[i] = o.TimePreempt / rate;
                 beatLength[i] = o.BeatLength;

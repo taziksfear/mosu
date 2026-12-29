@@ -137,7 +137,7 @@ namespace Morasooma.Pp.Beta
         /// <param name="switches">Parts to switch off (explanations).</param>
         /// <param name="trace">Keep the per-note breakdown.</param>
         /// <param name="noMod">Features of the same map in Relax only; opts into the easy-map cap and leaderboard mod policy.</param>
-        public static Mp2Difficulty Evaluate(Mp2Features f, Mp2Parameters p, Mp2Switch switches = Mp2Switch.None, bool trace = false, Mp2Features? noMod = null, bool nmJump = true, bool suppressControlHd = true)
+        public static Mp2Difficulty Evaluate(Mp2Features f, Mp2Parameters p, Mp2Switch switches = Mp2Switch.None, bool trace = false, Mp2Features? noMod = null, double slopWeight = 0, bool suppressControlHd = true)
         {
             int n = f.Count;
             if (n == 0)
@@ -213,7 +213,7 @@ namespace Morasooma.Pp.Beta
             double[]? typeF = trace ? new double[n] : null, awkF = trace ? new double[n] : null, headF = trace ? new double[n] : null;
             double sizeRatio = modPolicy.AdjustSizeRatio(Math.Clamp(REFERENCE_DIAMETER / f.Diameter, 0.5, 2), REFERENCE_DIAMETER);
             double[] typeScale = typeScales(p);
-            double extremeCsAim = f.RawRate == 1 ? modPolicy.ExtremeCsAimScale(f.Diameter) : 1;
+            double extremeCsAim = modPolicy.ExtremeCsAimScale(f.Diameter);
 
             for (int i = 0; i < n; i++)
             {
@@ -280,9 +280,12 @@ namespace Morasooma.Pp.Beta
                 g *= movementFactor * shape[i];
                 c *= movementFactor * shape[i];
 
-                double readingRaw = p.ReadingPerNote * Math.Max(0, f.Visible[i] - p.ReadingFreeNotes)
-                                    + p.ReactionBonus * Math.Clamp((p.ReactionMs - f.Preempt[i]) / Math.Max(1, p.ReactionMs), 0, 1)
-                                    + (f.Hidden ? p.HiddenPerNote * f.Visible[i] * modPolicy.HiddenScale(f.Preempt[i]) * (suppressControlHd ? 1 - .90 * Math.Min(1, types.AimControl[i] + types.ReclassifiedFlow[i]) * RuleProfile.Smooth(RuleProfile.EffectiveAr(f, i), 9.3, 9.5) : 1) : 0)
+                // AR reading is priced once in RuleProfile, below AR9 and excluding streams.
+                // No reaction reward for shorter approach times. HD/FL are distinct effects.
+                double realPreempt = f.Preempt[i] * f.Rate / f.RawRate;
+                double streamShare = Math.Clamp(m[(int)Mp2NoteType.Stream] + m[(int)Mp2NoteType.SpacedStream], 0, 1);
+                double readingRaw = (f.Hidden ? (1-streamShare) * p.HiddenPerNote * f.Visible[i] * modPolicy.HiddenScale(realPreempt)
+                                    * (1 - .90 * RuleProfile.Smooth(RuleProfile.EffectiveAr(f, i), 9, 9.5)) : 0)
                                     + (f.Flashlight ? p.FlashlightBonus * Mp2Classifier.ss(spacing, 1.5, 3.5) : 0);
                 double reading = (switches & Mp2Switch.NoReading) != 0 || p.ReadingMax <= 0 ? 1 : 1 + p.ReadingMax * Math.Tanh(readingRaw / p.ReadingMax);
                 double repetitionFactor = (switches & Mp2Switch.NoRepetition) != 0 ? 1
@@ -466,7 +469,7 @@ namespace Morasooma.Pp.Beta
                     skillOfNote[i] = skillSplit(parts[i], p.SkillNorm);
                     for (int s = 0; s < SKILLS.Length; s++)
                         skillPp[s] += contribution[i] * skillOfNote[i][s];
-                    profile.Add(f, types, i, contribution[i], skillOfNote[i], nmJump, comboRelief[i]);
+                    profile.Add(f, types, i, contribution[i], skillOfNote[i], slopWeight, comboRelief[i]);
                     total += contribution[i];
                 }
 
@@ -599,8 +602,11 @@ namespace Morasooma.Pp.Beta
                 ? pow(1 - Math.Clamp(p.MinMissLossPerMiss, 0, 1), missCount)
                 : 1;
             double loss = 1 - Math.Min(contextualFactor, minimumFactor);
-            return d.PpSs * accuracyFactor * Math.Max(0, 1 - 1.09 * loss);
+            return d.PpSs * accuracyFactor * Math.Max(0, 1 - MissLossScale(missCount) * loss);
         }
+
+        internal static double MissLossScale(int misses)
+            => 1.09 * (1 + .08 * Math.Clamp((misses - 7) / 18.0, 0, 1));
 
         /// <summary>SS PP of a difficulty: log-quadratic around PpReference, slope floored at PpMinSlope.</summary>
         public static double PpOfDifficulty(double difficulty, Mp2Parameters p)
