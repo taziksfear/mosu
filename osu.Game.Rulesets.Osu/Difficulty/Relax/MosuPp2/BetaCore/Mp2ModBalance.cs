@@ -24,13 +24,16 @@ internal enum Mp2ModTags
 
 /// <summary>
 /// Leaderboard policy on top of the cursor model; no unmodded reference means a physics-only laboratory run.
-/// The baseline premium applies uniformly; reading is evaluated by skill in RuleProfile. The HR multiplier is paid once,
+/// Baseline, EZ and DA reading premiums are alternatives, never stacked. The HR multiplier is paid once,
 /// after the cap. CS relief and the HD reduction change only the terms they describe.
 /// </summary>
 internal readonly struct Mp2ModBalance
 {
-    // Common baseline and independent HR/CS policies.
+    // Provisional balance constants; original AR / actual reduction, not low target AR alone, earn the premium.
     private const double relax_only_premium = 0.03;
+    private const double ez_base_premium = 0.04;
+    private const double ez_max_ar_premium = 0.08;
+    private const double da_max_ar_premium = 0.12;
     private const double hr_factor = 0.89;
     private const double da_cs_relief = 0.35;
     private const double hd_min_reading_scale = 0.50;
@@ -51,7 +54,7 @@ internal readonly struct Mp2ModBalance
         var result = Mp2ModTags.RelaxOnly;
         foreach (string mod in mods)
         {
-            if (PackageCalculator.IsNeutral(mod) || (ignoreRate && mod is ("DT" or "NC"))) continue;
+            if (mod is "RX" or "MRX" or "FX" || (ignoreRate && mod is ("DT" or "NC"))) continue;
             result &= ~Mp2ModTags.RelaxOnly;
             result |= mod switch
             {
@@ -72,7 +75,15 @@ internal readonly struct Mp2ModBalance
             return new Mp2ModBalance(Mp2ModTags.None, 0, 1);
 
         Mp2ModTags tags = played.ModTags;
-        double premium = relax_only_premium; // Common baseline, not a second mod/AR bonus.
+        double drop = Math.Clamp((noMod.ApproachRate - played.ApproachRate) / 5, 0, 1);
+        double sourceWeight = Math.Clamp(noMod.ApproachRate / 10, 0, 1);
+        double premium = 0;
+        if ((tags & Mp2ModTags.RelaxOnly) != 0)
+            premium = relax_only_premium;
+        else if ((tags & Mp2ModTags.Easy) != 0)
+            premium = ez_base_premium + ez_max_ar_premium * drop * sourceWeight;
+        else if ((tags & (Mp2ModTags.AdjustedAr | Mp2ModTags.DoubleTimeFamily)) == Mp2ModTags.AdjustedAr)
+            premium = da_max_ar_premium * drop * sourceWeight;
 
         return new Mp2ModBalance(tags, noMod.Diameter, (1 + premium) * ((tags & Mp2ModTags.HardRock) != 0 ? hr_factor : 1));
     }
@@ -103,11 +114,13 @@ internal readonly struct Mp2ModBalance
     }
 
     /// <summary>Scale only the incremental HD reading cost, not the whole play. 525 ms = effective AR 9.5,
-    /// 375 ms = AR 10.5. High effective AR can reduce the term to half; no DT presence cliff.</summary>
+    /// 375 ms = AR 10.5. DT/NC or high AR can reduce the term to half, but never halve it twice.</summary>
     public double HiddenScale(double realPreemptMs)
     {
         if ((tags & Mp2ModTags.Hidden) == 0)
             return 1;
+        if ((tags & Mp2ModTags.DoubleTimeFamily) != 0)
+            return hd_min_reading_scale;
 
         return 1 - (1 - hd_min_reading_scale) * Math.Clamp((525 - realPreemptMs) / 150, 0, 1);
     }
