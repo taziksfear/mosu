@@ -42,10 +42,12 @@ namespace osu.Game.Database
 
         public const int RELAX_TAZIK_PP_PERFORMANCE_CALCULATION_VERSION = 44;
         public const int RELAX_PRERELEASE_PERFORMANCE_CALCULATION_VERSION = 46;
+        public const int RELAX_MOSU_PP211_PERFORMANCE_CALCULATION_VERSION = 52;
 
         // The prerelease uses the existing versioned JSON cache in fork.realm; no schema migration.
         private const string prerelease_cache_ruleset = "library-relax-pp";
         private const string prerelease_cache_mods = nameof(ForkRelaxPpSystem.MosuPpPrerelease);
+        private const string mosupp211_cache_mods = nameof(ForkRelaxPpSystem.MosuPp211);
 
         private readonly Storage storage;
         private readonly ConcurrentDictionary<Guid, double> ppCache = new ConcurrentDictionary<Guid, double>();
@@ -60,6 +62,8 @@ namespace osu.Game.Database
         private readonly ConcurrentDictionary<Guid, int> relaxTazikPpVersions = new();
         private readonly ConcurrentDictionary<Guid, RelaxBeatmapData> relaxPrereleaseCache = new();
         private readonly ConcurrentDictionary<Guid, int> relaxPrereleaseVersions = new();
+        private readonly ConcurrentDictionary<Guid, RelaxBeatmapData> relaxMosuPp211Cache = new();
+        private readonly ConcurrentDictionary<Guid, int> relaxMosuPp211Versions = new();
         private readonly ConcurrentDictionary<Guid, DodgeDifficultyData> dodgeDifficultyCache = new ConcurrentDictionary<Guid, DodgeDifficultyData>();
         private readonly ConcurrentDictionary<Guid, long> mosuScores = new ConcurrentDictionary<Guid, long>();
         private readonly TagCoopReplayCache tagCoopReplays = new TagCoopReplayCache();
@@ -73,6 +77,7 @@ namespace osu.Game.Database
                 ForkRelaxPpSystem.MosuPp => RELAX_MOSU_PP_PERFORMANCE_CALCULATION_VERSION,
                 ForkRelaxPpSystem.TazikPp => RELAX_TAZIK_PP_PERFORMANCE_CALCULATION_VERSION,
                 ForkRelaxPpSystem.MosuPpPrerelease => RELAX_PRERELEASE_PERFORMANCE_CALCULATION_VERSION,
+                ForkRelaxPpSystem.MosuPp211 => RELAX_MOSU_PP211_PERFORMANCE_CALCULATION_VERSION,
                 _ => RELAX_PERFORMANCE_CALCULATION_VERSION,
             };
 
@@ -157,6 +162,20 @@ namespace osu.Game.Database
                                              && double.IsFinite(entry.Value.Stars) && entry.Value.Stars >= 0)
                                     {
                                         relaxPrereleaseCache.TryAdd(data.BeatmapID, new RelaxBeatmapData(entry.Value.Stars, 0));
+                                    }
+                                    else if (key == createAdditionalInfoKey(prerelease_cache_ruleset, mosupp211_cache_mods)
+                                             && entry.Value.Version == RELAX_MOSU_PP211_PERFORMANCE_CALCULATION_VERSION
+                                             && entry.Value.PerformancePoints is double currentPp && double.IsFinite(currentPp) && currentPp >= 0
+                                             && double.IsFinite(entry.Value.Stars) && entry.Value.Stars >= 0)
+                                    {
+                                        relaxMosuPp211Cache[data.BeatmapID] = new RelaxBeatmapData(entry.Value.Stars, currentPp);
+                                        relaxMosuPp211Versions[data.BeatmapID] = entry.Value.Version;
+                                    }
+                                    else if (key == createAdditionalInfoKey("library-relax", mosupp211_cache_mods)
+                                             && entry.Value.Version == RELAX_MOSU_PP211_PERFORMANCE_CALCULATION_VERSION
+                                             && double.IsFinite(entry.Value.Stars) && entry.Value.Stars >= 0)
+                                    {
+                                        relaxMosuPp211Cache.TryAdd(data.BeatmapID, new RelaxBeatmapData(entry.Value.Stars, 0));
                                     }
                                 }
                             }
@@ -301,7 +320,7 @@ namespace osu.Game.Database
             string modsKey = CreateModsKey(selectedMods);
             ForkRelaxPpSystem system = RelaxPpSystemSelection.Current;
             if (ruleset != "osu" || !selectedMods.Any(mod => mod is ModRelax
-                || (system == ForkRelaxPpSystem.MosuPpPrerelease && mod.Acronym == "MRX")))
+                || ((system is ForkRelaxPpSystem.MosuPpPrerelease or ForkRelaxPpSystem.MosuPp211) && mod.Acronym == "MRX")))
                 return modsKey;
             return $"{modsKey}|relax-pp:{system}:{GetRelaxCalculationVersion(system)}";
         }
@@ -387,6 +406,7 @@ namespace osu.Game.Database
                 ForkRelaxPpSystem.MosuPp => relaxMosuPpCache,
                 ForkRelaxPpSystem.TazikPp => relaxTazikPpCache,
                 ForkRelaxPpSystem.MosuPpPrerelease => relaxPrereleaseCache,
+                ForkRelaxPpSystem.MosuPp211 => relaxMosuPp211Cache,
                 _ => relaxCache,
             };
 
@@ -400,6 +420,7 @@ namespace osu.Game.Database
                 ForkRelaxPpSystem.MosuPp => relaxMosuPpVersions,
                 ForkRelaxPpSystem.TazikPp => relaxTazikPpVersions,
                 ForkRelaxPpSystem.MosuPpPrerelease => relaxPrereleaseVersions,
+                ForkRelaxPpSystem.MosuPp211 => relaxMosuPp211Versions,
                 _ => relaxVersions,
             };
 
@@ -625,14 +646,14 @@ namespace osu.Game.Database
 
             getRelaxCache(system)[beatmapId] = new RelaxBeatmapData(starRating, pp);
 
-            if (system == ForkRelaxPpSystem.MosuPpPrerelease)
+            if (system is ForkRelaxPpSystem.MosuPpPrerelease or ForkRelaxPpSystem.MosuPp211)
             {
                 // Library Relax PP, like the older fields, is keyed by the local beatmap ID.
                 if (ppCalculated)
                 {
-                    SetAdditionalInfo(beatmapId, prerelease_cache_ruleset, prerelease_cache_mods,
+                    SetAdditionalInfo(beatmapId, prerelease_cache_ruleset, system.ToString(),
                         new AdditionalInfoData(beatmapId.ToString("N"), calculationVersion, starRating, 0, "relax-performance") { PerformancePoints = pp });
-                    relaxPrereleaseVersions[beatmapId] = calculationVersion;
+                    getRelaxVersions(system)[beatmapId] = calculationVersion;
                 }
                 return;
             }

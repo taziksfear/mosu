@@ -106,14 +106,16 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             => usesPrerelease(score) || (RelaxPpSystemSelection.UsesManagedRealistik && score.Mods.Any(m => m is OsuModRelax));
 
         private static bool usesPrerelease(ScoreInfo score)
-            => RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPpPrerelease && ManagedRealistikRelaxCalculator.IsRelax(score.Mods);
+            => (RelaxPpSystemSelection.Current is ForkRelaxPpSystem.MosuPpPrerelease or ForkRelaxPpSystem.MosuPp211) && ManagedRealistikRelaxCalculator.IsRelax(score.Mods);
 
         protected override PerformanceAttributes CreatePerformanceAttributes(ScoreInfo score, DifficultyAttributes attributes)
         {
             var osuAttributes = (OsuDifficultyAttributes)attributes;
 
             if (usesPrerelease(score))
-                return Relax.TazikPp2.Mp2PrereleaseCalculator.CalculatePerformance(score, osuAttributes);
+                return RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPp211
+                    ? Relax.TazikPp2.Mp2BetaCalculator.CalculatePerformance(score, osuAttributes)
+                    : Relax.TazikPp2.Mp2PrereleaseCalculator.CalculatePerformance(score, osuAttributes);
 
             usingClassicSliderAccuracy = score.Mods.OfType<OsuModClassic>().Any(m => m.NoSliderHeadAccuracy.Value);
             usingScoreV2 = score.Mods.Any(m => m is ModScoreV2);

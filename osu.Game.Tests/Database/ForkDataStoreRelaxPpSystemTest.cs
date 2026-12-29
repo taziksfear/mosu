@@ -80,6 +80,34 @@ namespace osu.Game.Tests.Database
         }
 
         [Test]
+        public void RebalanceHasIndependentVersionedCacheWithoutSchemaChange()
+        {
+            Guid beatmapId = Guid.NewGuid();
+            ForkRelaxPpSystem[] systems = { ForkRelaxPpSystem.MosuRealistik, ForkRelaxPpSystem.LazerVanilla,
+                ForkRelaxPpSystem.MosuPp, ForkRelaxPpSystem.TazikPp, ForkRelaxPpSystem.MosuPpPrerelease, ForkRelaxPpSystem.MosuPp211 };
+            for (int i = 0; i < systems.Length; i++)
+            {
+                Assert.That((int)systems[i], Is.EqualTo(i));
+                RelaxPpSystemSelection.Current = systems[i];
+                Assert.That(store.HasRelaxData(beatmapId), Is.False);
+                store.SetRelaxData(beatmapId, 5 + i, 100 + i);
+            }
+            Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.MosuPp), Is.EqualTo(40));
+            Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.TazikPp), Is.EqualTo(44));
+            Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.MosuPpPrerelease), Is.EqualTo(46));
+            Assert.That(ForkDataStore.GetRelaxCalculationVersion(ForkRelaxPpSystem.MosuPp211), Is.EqualTo(52));
+            store.Dispose();
+            store = new ForkDataStore(storage);
+            for (int i = 0; i < systems.Length; i++)
+            {
+                RelaxPpSystemSelection.Current = systems[i];
+                Assert.That(store.HasRelaxData(beatmapId), Is.True);
+                Assert.That(store.GetRelaxPP(beatmapId), Is.EqualTo(100 + i));
+                Assert.That(store.GetRelaxStarRating(beatmapId), Is.EqualTo(5 + i));
+            }
+        }
+
+        [Test]
         public void PerSystemDataSurvivesReload()
         {
             Guid beatmapId = Guid.NewGuid();

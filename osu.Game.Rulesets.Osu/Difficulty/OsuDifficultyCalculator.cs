@@ -366,7 +366,17 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             if (!PreparePerformanceCalculation)
                 return;
 
-            if (RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPpPrerelease)
+            if (RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPp211)
+            {
+                if (!ManagedRealistikRelaxCalculator.IsRelax(mods))
+                    return;
+
+                if (PrepareAggregateRelaxPerformance)
+                    Relax.TazikPp2.Mp2BetaCalculator.PrepareForAggregateScores(beatmap, mods, WorkingBeatmap, attributes);
+                else
+                    Relax.TazikPp2.Mp2BetaCalculator.Prepare(beatmap, mods, WorkingBeatmap, attributes);
+            }
+            else if (RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPpPrerelease)
             {
                 if (!ManagedRealistikRelaxCalculator.IsRelax(mods))
                     return;
@@ -385,7 +395,12 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             var osuAttributes = attributes.Select(attribute => (OsuDifficultyAttributes)attribute.Attributes);
 
             // Share a single prepared map across the live prefixes; do not prepare each prefix here.
-            if (RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPpPrerelease)
+            if (RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPp211)
+            {
+                if (ManagedRealistikRelaxCalculator.IsRelax(mods))
+                    Relax.TazikPp2.Mp2BetaCalculator.PrepareTimed(beatmap, mods, WorkingBeatmap, osuAttributes);
+            }
+            else if (RelaxPpSystemSelection.Current == ForkRelaxPpSystem.MosuPpPrerelease)
             {
                 if (ManagedRealistikRelaxCalculator.IsRelax(mods))
                     Relax.TazikPp2.Mp2PrereleaseCalculator.PrepareTimed(beatmap, mods, WorkingBeatmap, osuAttributes);

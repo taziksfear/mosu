@@ -26,6 +26,7 @@ namespace osu.Game.Tests.NonVisual
     {
         [TestCase(ForkRelaxPpSystem.TazikPp)]
         [TestCase(ForkRelaxPpSystem.MosuPpPrerelease)]
+        [TestCase(ForkRelaxPpSystem.MosuPp211)]
         public void BackgroundCounterMatchesFullEvidenceThroughMissesAndRewind(ForkRelaxPpSystem system)
         {
             ForkRelaxPpSystem previous = RelaxPpSystemSelection.Current;

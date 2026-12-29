@@ -17,6 +17,6 @@ namespace osu.Game.Configuration
         /// </summary>
         public static bool UsesManagedRealistik => Current is ForkRelaxPpSystem.MosuRealistik or ForkRelaxPpSystem.MosuPp or ForkRelaxPpSystem.TazikPp;
 
-        public static bool UsesContextualMissEvidence => Current is ForkRelaxPpSystem.TazikPp or ForkRelaxPpSystem.MosuPpPrerelease;
+        public static bool UsesContextualMissEvidence => Current is ForkRelaxPpSystem.TazikPp or ForkRelaxPpSystem.MosuPpPrerelease or ForkRelaxPpSystem.MosuPp211;
     }
 }

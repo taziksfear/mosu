@@ -29,6 +29,9 @@ namespace osu.Game.Beatmaps
     {
         IBeatmapInfo BeatmapInfo { get; }
 
+        /// <summary>Source for a second playable with alternate mods; null if only modified geometry is available.</summary>
+        IWorkingBeatmap? SourceForAlternateMods => this;
+
         /// <summary>
         /// Whether the Beatmap has finished loading.
         ///</summary>

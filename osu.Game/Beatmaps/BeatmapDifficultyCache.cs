@@ -1293,6 +1293,8 @@ namespace osu.Game.Beatmaps
             public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken)
                 => playable ??= working.GetPlayableBeatmap(ruleset, mods, cancellationToken);
 
+            public IWorkingBeatmap? SourceForAlternateMods => working.SourceForAlternateMods;
+
             IBeatmapInfo IWorkingBeatmap.BeatmapInfo => working.BeatmapInfo;
             bool IWorkingBeatmap.BeatmapLoaded => working.BeatmapLoaded;
             bool IWorkingBeatmap.TrackLoaded => working.TrackLoaded;

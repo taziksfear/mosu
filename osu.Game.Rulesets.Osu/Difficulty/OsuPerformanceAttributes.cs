@@ -158,12 +158,22 @@ namespace osu.Game.Rulesets.Osu.Difficulty
         [JsonIgnore]
         internal Relax.TazikPpRelax.RxLoadSections.Result? TazikPpLoad { get; set; }
 
+        /// <summary>MosuPP 2.1.1 cursor agility component (diagnostics, not serialised).</summary>
+        [JsonIgnore]
+        public double? MosuPpCursorAgility { get; set; }
+
         public override IEnumerable<PerformanceDisplayAttribute> GetAttributesForDisplay()
         {
             foreach (var attribute in base.GetAttributesForDisplay())
                 yield return attribute;
 
             yield return new PerformanceDisplayAttribute(nameof(Aim), "Aim", Aim);
+            if (MosuPpCursorAgility is double agility)
+            {
+                yield return new PerformanceDisplayAttribute(nameof(MosuPpCursorAgility), "Cursor Agility", agility);
+                yield break;
+            }
+
             yield return new PerformanceDisplayAttribute(nameof(Speed), "Speed", Speed);
             yield return new PerformanceDisplayAttribute(nameof(Accuracy), "Accuracy", Accuracy);
             yield return new PerformanceDisplayAttribute(nameof(Flashlight), "Flashlight Bonus", Flashlight);

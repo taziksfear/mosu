@@ -349,6 +349,8 @@ namespace osu.Game.Screens.Play.HUD
                 return gameplayBeatmap;
             }
 
+            public override IWorkingBeatmap SourceForAlternateMods => source;
+
             protected override IBeatmap GetBeatmap() => gameplayBeatmap;
 
             public override Texture GetBackground() => throw new NotImplementedException();

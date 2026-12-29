@@ -27,6 +27,10 @@ namespace osu.Game.Configuration
         TazikPp,
 
         [LocalisableDescription(typeof(ForkSettingsStrings), nameof(ForkSettingsStrings.RelaxPpSystemMosuPpPrerelease))]
-        MosuPpPrerelease
+        MosuPpPrerelease,
+
+        /// <summary>MosuPP 2.1.1: independent cursor-geometry balance with a smooth DT/AR policy.</summary>
+        [LocalisableDescription(typeof(ForkSettingsStrings), nameof(ForkSettingsStrings.RelaxPpSystemMosuPp211))]
+        MosuPp211
     }
 }
