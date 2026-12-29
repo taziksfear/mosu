@@ -169,9 +169,12 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
         Assert.That(Beta.RuleProfile.BpmBonus(.5,360,10), Is.EqualTo(.015).Within(1e-10));
         Assert.That(Beta.Mp2Model.MissLossScale(0), Is.EqualTo(1.09));
         Assert.That(Beta.Mp2Model.MissLossScale(7), Is.EqualTo(1.09));
-        Assert.That(Beta.Mp2Model.MissLossScale(16), Is.EqualTo(1.09*1.04).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(25), Is.EqualTo(1.09*1.08).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(50), Is.EqualTo(1.09*1.08).Within(1e-10));
+        Assert.That(Beta.Mp2Model.MissLossScale(17), Is.EqualTo(1.09));
+        Assert.That(Beta.Mp2Model.MissLossScale(18), Is.EqualTo(1.09*1.003).Within(1e-10));
+        Assert.That(Beta.Mp2Model.MissLossScale(25), Is.EqualTo(1.09*1.024).Within(1e-10));
+        Assert.That(Beta.Mp2Model.MissLossScale(43), Is.EqualTo(1.09*1.078).Within(1e-10));
+        Assert.That(Beta.Mp2Model.MissLossScale(44), Is.EqualTo(1.09*1.08).Within(1e-10));
+        Assert.That(Beta.Mp2Model.MissLossScale(100), Is.EqualTo(1.09*1.08).Within(1e-10));
         var profile=new Beta.RuleProfile();
         profile.Parts[(int)Beta.SkillSet.Stream,0]=1;
         Assert.That(profile.Factor((int)Beta.SkillSet.Stream,.95,.5,.5), Is.EqualTo(Math.Pow(.95,2.5)).Within(1e-10));
