@@ -68,6 +68,7 @@ internal static class Mp2BetaCalculator
             4654706 => 0.60,
             2599201 => 0.50,
             5325405 => 0.10,
+            5541708 => 0.30,
             _ => 1.0,
         };
 
@@ -96,14 +97,17 @@ internal static class Mp2BetaCalculator
             var relax = mods.Where(m => m is OsuModRelax or OsuModMosuRelax).ToArray();
             session = new Lazy<(Beta.CalculatorSession<Beta.PackageCalculator.Attributes>, int)>(() =>
             {
-                Mod[] geometryMods = mods.Where(m => m is not OsuModMirror).ToArray();
-                var geometry = geometryMods.Length == mods.Length ? played
-                    : working.SourceForAlternateMods.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, geometryMods);
-                Beta.Beatmap map = Detach(geometry, mods);
+                Beta.Beatmap map = Detach(played, mods);
                 Beta.Beatmap vanilla = mods.All(m => m is OsuModRelax or OsuModMosuRelax)
                     ? map
                     : Detach(working.SourceForAlternateMods.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, relax), relax);
-                return (Beta.PackageCalculator.Create(map, vanilla), map.HitObjects.Length);
+                Beta.Beatmap? withoutRate = null;
+                if (map.ClockRate >= 1 && map.ClockRate < 1.5 && mods.Any(m => m is OsuModDoubleTime or OsuModNightcore))
+                {
+                    Mod[] stationary = mods.Where(m => m is not (OsuModDoubleTime or OsuModNightcore)).ToArray();
+                    withoutRate = Detach(working.SourceForAlternateMods.GetPlayableBeatmap(new OsuRuleset().RulesetInfo, stationary), stationary);
+                }
+                return (Beta.PackageCalculator.Create(map, vanilla, withoutRate), map.HitObjects.Length);
             });
         }
 
@@ -135,7 +139,7 @@ internal static class Mp2BetaCalculator
         }
 
         return new Beta.Beatmap(objects.ToArray(), map.Difficulty.CircleSize,
-            mods.OfType<IApplicableToRate>().Aggregate(1.0, (rate, m) => m.ApplyToRate(0, rate)), mods.Select(m => m.Acronym).ToArray(), lockDifficultyAdjust: mods.Any(m => m is ModRateAdjust adjust && adjust.LockDifficultyAdjust.Value));
+            mods.OfType<IApplicableToRate>().Aggregate(1.0, (rate, m) => m.ApplyToRate(0, rate)), mods.Select(m => m.Acronym).ToArray());
     }
 
     private static Beta.SliderSample[] SampleSlider(Slider slider)

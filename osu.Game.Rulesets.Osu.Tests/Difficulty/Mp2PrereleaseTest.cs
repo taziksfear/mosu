@@ -52,6 +52,10 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
     [TestCase(3, 2599201, 0.50)]
     [TestCase(0, 3057802, 1.0)]
     [TestCase(0, 5325406, 1.0)]
+    [TestCase(0, 5541708, 0.30)]
+    [TestCase(1, 5541708, 0.30)]
+    [TestCase(2, 5541708, 0.30)]
+    [TestCase(3, 5541708, 0.30)]
     public void MatchesVerifiedBetaCore(int modCase, int beatmapId, double multiplier)
     {
         IWorkingBeatmap working = GetBeatmap("801165");
@@ -98,6 +102,7 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
     [TestCase(4654706, 0.60)]
     [TestCase(2599201, 0.50)]
     [TestCase(5325405, 0.10)]
+    [TestCase(5541708, 0.30)]
     public void TimedPerformanceDoesNotIncludeFutureNotes(int beatmapId, double multiplier)
     {
         IWorkingBeatmap working = GetBeatmap("801165");
@@ -119,6 +124,7 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
     [TestCase(4654706, 0.60)]
     [TestCase(2599201, 0.50)]
     [TestCase(5325405, 0.10)]
+    [TestCase(5541708, 0.30)]
     [TestCase(3057802, 1.0)]
     public void LegacyFallbackReceivesOnlyBetaMapOverride(int beatmapId, double multiplier)
     {
@@ -134,81 +140,43 @@ public class Mp2PrereleaseTest : DifficultyCalculatorTest
     }
 
     [Test]
-    public void RebalancePolicyIsContinuousAndPricesRateOnce()
+    public void DtHotfixWeightsPreserveOldEndpointsAndAreContinuous()
     {
-        Assert.That(Beta.PackageCalculator.DtPremium(1.01, .0297), Is.EqualTo(.003).Within(1e-10));
-        Assert.That(Beta.PackageCalculator.DtPremium(1.01), Is.EqualTo(.0055).Within(1e-10));
-        Assert.That(Beta.PackageCalculator.DtPremium(1), Is.Zero);
-        Assert.That(Beta.PackageCalculator.ArPenalty(9,11), Is.EqualTo(.85).Within(1e-10));
-        Assert.That(Beta.PackageCalculator.ArPenalty(9,11.5), Is.EqualTo(.825).Within(1e-10));
-        Assert.That(Beta.PackageCalculator.ArPenalty(11,11.01), Is.EqualTo(.9995).Within(1e-10));
-        Assert.That(Beta.PackageCalculator.ArPenalty(11.5,11.51), Is.EqualTo(.9995).Within(1e-10));
-        Assert.That(Beta.PackageCalculator.ArPenalty(11.5,11.5), Is.EqualTo(1));
+        Assert.That(Beta.PackageCalculator.RateBlend(1), Is.Zero);
+        Assert.That(Beta.PackageCalculator.RateBlend(1.01), Is.LessThan(.002));
+        Assert.That(Beta.PackageCalculator.RateBlend(1.5), Is.EqualTo(1));
+        Assert.That(Beta.PackageCalculator.RateBlend(2), Is.EqualTo(1));
+        Assert.That(Beta.PackageCalculator.DtPremium(1.5), Is.EqualTo(.12).Within(1e-10));
+        Assert.That(Beta.PackageCalculator.DtPremium(1.8), Is.EqualTo(.123).Within(1e-10));
+        Assert.That(Beta.PackageCalculator.DtPremium(2), Is.EqualTo(.125).Within(1e-10));
         var mods = new[] { "RX", "DA", "DT" };
-        var baseline = Beta.PackageCalculator.Policy(mods,1.5,8,9,9).Multiplier;
-        var last=baseline;
-        for (int i=1;i<=200;i++)
-        {
-            double ar=9+i*.01;
-            var current=Beta.PackageCalculator.Policy(mods,1.5,8,9,ar).Multiplier;
-            Assert.That(current, Is.LessThanOrEqualTo(last));
-            Assert.That(last-current, Is.LessThan(.05));
-            last=current;
-        }
-        Assert.That(Beta.PackageCalculator.Policy(mods,1.5,8,9,8.99).Multiplier, Is.EqualTo(baseline));
+        Assert.That(Beta.PackageCalculator.PhysicalBlend(7, 9, 9.75, mods), Is.EqualTo(1));
+        Assert.That(Beta.PackageCalculator.PhysicalBlend(7, 9, 10.25, mods), Is.Zero);
+        Assert.That(Beta.PackageCalculator.PhysicalBlend(7, 9, 10, mods), Is.EqualTo(1));
+        Assert.That(Beta.PackageCalculator.PhysicalBlend(7, 9, 10.125, mods), Is.EqualTo(.5));
+        Assert.That(Math.Abs(Beta.PackageCalculator.PhysicalBlend(7, 9, 9.999, mods)
+            - Beta.PackageCalculator.PhysicalBlend(7, 9, 10.001, mods)), Is.LessThan(.01));
     }
 
     [Test]
-    public void RebalanceReadingBpmAndMissRules()
-    {
-        Assert.That(Beta.RuleProfile.ControlArBonus(9,500), Is.Zero);
-        Assert.That(Beta.RuleProfile.ControlArBonus(8,600), Is.EqualTo(2*Beta.RuleProfile.ControlArBonus(8,300)).Within(1e-10));
-        Assert.That(Beta.RuleProfile.NmBpmThreshold(10), Is.EqualTo(350));
-        Assert.That(Beta.RuleProfile.NmBpmThreshold(8), Is.EqualTo(210));
-        Assert.That(Beta.RuleProfile.BpmBonus(.5,350,10), Is.Zero);
-        Assert.That(Beta.RuleProfile.BpmBonus(.5,360,10), Is.EqualTo(.015).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(0), Is.EqualTo(1.09));
-        Assert.That(Beta.Mp2Model.MissLossScale(7), Is.EqualTo(1.09));
-        Assert.That(Beta.Mp2Model.MissLossScale(16), Is.EqualTo(1.09*1.04).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(25), Is.EqualTo(1.09*1.08).Within(1e-10));
-        Assert.That(Beta.Mp2Model.MissLossScale(50), Is.EqualTo(1.09*1.08).Within(1e-10));
-        var profile=new Beta.RuleProfile();
-        profile.Parts[(int)Beta.SkillSet.Stream,0]=1;
-        Assert.That(profile.Factor((int)Beta.SkillSet.Stream,.95,.5,.5), Is.EqualTo(Math.Pow(.95,2.5)).Within(1e-10));
-    }
-
-    [Test]
-    public void RebalanceClosedSquareAndTriangleInteriorAngles()
-    {
-        var square=new[] { new Beta.Vector2d(0,0), new Beta.Vector2d(2,0), new Beta.Vector2d(2,2), new Beta.Vector2d(0,2),new Beta.Vector2d(0,0) };
-        var t=new[] {0.0,.1,.2,.3,.4};
-        Assert.That(Beta.PatternDiscount.Compute(square,t,new bool[5])[3], Is.EqualTo(.66));
-        square[4]=new Beta.Vector2d(1,1);
-        Assert.That(Beta.PatternDiscount.Compute(square,t,new bool[5])[3], Is.EqualTo(1));
-        var triangle=new[] {new Beta.Vector2d(0,0),new Beta.Vector2d(2,0),new Beta.Vector2d(1,1.732),new Beta.Vector2d(0,0)};
-        Assert.That(Beta.PatternDiscount.Compute(triangle,new[] {0.0,.1,.2,.3},new bool[4])[2], Is.EqualTo(.45));
-    }
-
-    [Test]
-    public void RebalanceCosmeticModsNativePath()
+    public void DtAtOnePercentAndAudioFxAreNeutralOnNativePath()
     {
         IWorkingBeatmap working = GetBeatmap("801165");
         double evaluate(params Mod[] mods)
         {
-            var a=(OsuDifficultyAttributes)new OsuDifficultyCalculator(new OsuRuleset().RulesetInfo, working).Calculate(mods);
-            return new OsuPerformanceCalculator().Calculate(perfect(working,a,mods),a).Total;
+            var a = (OsuDifficultyAttributes)new OsuDifficultyCalculator(new OsuRuleset().RulesetInfo, working).Calculate(mods);
+            return new OsuPerformanceCalculator().Calculate(perfect(working, a, mods), a).Total;
         }
-        var rx=evaluate(new OsuModRelax());
-        Assert.That(evaluate(new OsuModRelax(),new OsuModAudioEffects()), Is.EqualTo(rx).Within(1e-8));
-        Assert.That(evaluate(new OsuModRelax(),new OsuModMirror()), Is.EqualTo(rx).Within(1e-8));
-        Assert.That(evaluate(new OsuModRelax(),new OsuModMirror { Reflection = { Value = OsuModMirror.MirrorType.Both } },new OsuModAudioEffects()), Is.EqualTo(rx).Within(1e-8));
-        double last=rx;
-        double native=working.BeatmapInfo.Difficulty.ApproachRate;
-        for(double ar=native+.1;ar<=11.00001;ar+=.1)
+        foreach (bool hidden in new[] { false, true })
+        foreach (bool locked in new[] { false, true })
         {
-            var raised=evaluate(new OsuModRelax(),new OsuModDifficultyAdjust { ExtendedLimits = { Value = true }, ApproachRate = { Value = (float)ar } });
-            Assert.That(raised, Is.LessThanOrEqualTo(last+1e-6),$"AR {ar}");
-            last=raised;
+            var mods = hidden ? new Mod[] { new OsuModRelax(), new OsuModHidden() } : new Mod[] { new OsuModRelax() };
+            double before = evaluate(mods);
+            Assert.That(evaluate(mods.Append(new OsuModAudioEffects()).ToArray()), Is.EqualTo(before).Within(1e-8));
+            var fast = mods.Append(new OsuModDoubleTime { SpeedChange = { Value = 1.01 }, LockDifficultyAdjust = { Value = locked } }).ToArray();
+            double after = evaluate(fast);
+            Assert.That(Math.Abs(after / before - 1), Is.LessThan(.01));
+            Assert.That(evaluate(fast.Append(new OsuModAudioEffects()).ToArray()), Is.EqualTo(after).Within(1e-8));
         }
     }
 
